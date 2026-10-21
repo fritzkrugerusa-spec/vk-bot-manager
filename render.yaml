@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: blackmanager-lite
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: MYSQL_PUBLIC_URL
+        sync: false
+      - key: MYSQL_SSL
+        value: "false"
+      - key: NICKS_MAX
+        value: "20"
+      - key: NONICK_MAX
+        value: "20"
+      - key: MYSQL_POOL_MIN_SIZE
+        value: "1"
+      - key: MYSQL_POOL_MAX_SIZE
+        value: "5"

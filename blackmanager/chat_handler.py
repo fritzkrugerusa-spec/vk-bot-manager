@@ -1,0 +1,133 @@
+"""Top-level chat message parsing, checks, and command dispatch."""
+
+from .commands.context import CommandContext
+from .commands.dispatcher import dispatch
+from .core import *  # noqa: F403
+
+
+@bot.on.chat_message()
+async def on_chat_message(message: Message):
+    bot_identifiers = ['!', '+', '/']
+    user_id = message.from_id
+    chat_id = message.chat_id
+    peer_id = message.peer_id
+    arguments = message.text.split(' ')
+    arguments_lower = message.text.lower().split(' ')
+    try:
+        command_identifier = arguments[0].strip()[0]
+        command = arguments_lower[0][1:]
+    except:
+        command_identifier = ' '
+        command = ' '
+
+    if command_identifier in bot_identifiers:
+        try:
+            test_admin = await bot.api.messages.get_conversation_members(peer_id=message.peer_id)
+        except:
+            await message.reply('Бот не будет работать без звезды в беседе!', disable_mentions=1)
+            return True
+        if await check_chat(chat_id):
+            if await get_mute(user_id, chat_id) and (not await checkMute(chat_id, user_id)):
+                try:
+                    await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                except:
+                    pass
+                return True
+            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < 1:
+                try:
+                    await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                except:
+                    pass
+                return True
+            elif await get_filter(chat_id):
+                for i in await get_banwords(chat_id):
+                    if i in message.text.lower() and await get_role(user_id, chat_id) < 1:
+                        await mute(user_id, chat_id, 'Бот', 'Написание запрещенных слов', 30)
+                        keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
+                        await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за написание запрещенного слова!')
+                        try:
+                            await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                        except:
+                            pass
+                        return True
+        if command in ['start', 'старт', 'активировать']:
+            if await check_chat(chat_id):
+                await message.reply('Бот уже активирован!', disable_mentions=1)
+                return True
+            try:
+                x = await bot.api.messages.get_conversations_by_id(peer_ids=peer_id, extended=1, fields='chat_settings', group_id=message.group_id)
+                x = json.loads(x.json())
+                for i in x['items']:
+                    owner = int(i['chat_settings']['owner_id'])
+                if not owner == user_id:
+                    await message.reply('Включить бота может только создатель беседы!', disable_mentions=1)
+                    return True
+                await new_chat(chat_id, peer_id, user_id)
+                await message.reply('Бот успешно запущен!\nДля того, чтобы начать пользоваться им, напишите /help!', disable_mentions=1)
+            except Exception:
+                await message.reply('Вы не выдали звезду боту!', disable_mentions=1)
+                return True
+        if not await check_chat(chat_id):
+            return True
+        if command in ['id', 'ид', 'getid', 'гетид', 'получитьид', 'giveid']:
+            user = int
+            if message.reply_message:
+                user = message.reply_message.from_id
+            elif len(arguments) >= 2 and await getID(arguments[1]):
+                user = await getID(arguments[1])
+            else:
+                user = user_id
+            if user < 0:
+                await message.reply(f'Оригинальная ссылка [club{abs(user)}|сообщества]:\nhttps://vk.com/club{abs(user)}', disable_mentions=1)
+                return True
+            await message.reply(f'Оригинальная ссылка @id{user} (пользователя):\nhttps://vk.com/id{user}', disable_mentions=1)
+        if message.reply_message and message.reply_message.from_id < 0:
+            return True
+
+        context = CommandContext(
+            message=message,
+            command=command,
+            arguments=arguments,
+            arguments_lower=arguments_lower,
+            user_id=user_id,
+            chat_id=chat_id,
+            peer_id=peer_id,
+        )
+        return await dispatch(context)
+    else:
+        if user_id < 1:
+            return True
+        if await check_chat(chat_id):
+            if await get_mute(user_id, chat_id) and (not await checkMute(chat_id, user_id)):
+                try:
+                    await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                except:
+                    pass
+                return True
+            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < 1:
+                try:
+                    await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                except:
+                    pass
+                return True
+            elif await get_filter(chat_id):
+                bws = await get_banwords(chat_id)
+                for i in bws:
+                    if i in message.text.lower() and await get_role(user_id, chat_id) < 1:
+                        await mute(user_id, chat_id, 'Бот', 'Написание запрещенных слов', 30)
+                        keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
+                        await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за написание запрещенного слова!', disable_mentions=1, keyboard=keyboard)
+                        try:
+                            await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                        except:
+                            pass
+                        return True
+            await new_message(user_id, message.message_id, message.conversation_message_id, chat_id)
+            if await get_spam(user_id, chat_id) and await get_role(user_id, chat_id) < 1:
+                keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
+                await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за спам!', disable_mentions=1, keyboard=keyboard)
+                await mute(user_id, chat_id, 'Bot', 'Спам', 30)
+                try:
+                    await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
+                except:
+                    pass
