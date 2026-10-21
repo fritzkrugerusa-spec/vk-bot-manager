@@ -145,6 +145,8 @@ class MySQLDatabase:
                     autocommit=True,
                     minsize=settings.minsize,
                     maxsize=settings.maxsize,
+                    pool_recycle=300,
+                    connect_timeout=15,
                     ssl=create_mysql_ssl_context(settings),
                 )
                 await self._create_base_schema()
@@ -232,6 +234,14 @@ class MySQLDatabase:
         async with self._pool.acquire() as connection:
             async with connection.cursor() as cursor:
                 for statement in statements:
+                    table_match = re.search(
+                        r"(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`?([a-z0-9_]+)`?",
+                        statement,
+                    )
+                    if table_match:
+                        await cursor.execute("SHOW TABLES LIKE %s", (table_match.group(1),))
+                        if await cursor.fetchone() is not None:
+                            continue
                     await cursor.execute(statement)
                 await cursor.execute("SHOW COLUMNS FROM chats LIKE 'chat_type'")
                 if await cursor.fetchone() is None:
@@ -261,6 +271,7 @@ class MySQLDatabase:
                 quoted_source = f"`{source_table}`"
                 column_list = ", ".join(f"`{column}`" for column in columns)
                 try:
+                    print(f"Migrating legacy table {source_table} -> {base_table}")
                     await connection.begin()
                     await cursor.execute(
                         f"INSERT INTO `{base_table}` (`chat_id`, {column_list}) "
@@ -272,6 +283,7 @@ class MySQLDatabase:
                         (source_table,),
                     )
                     await connection.commit()
+                    print(f"Migrated legacy table {source_table}")
                 except Exception:
                     await connection.rollback()
                     raise

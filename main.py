@@ -3,13 +3,15 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from threading import Thread
+from threading import Event, Thread
 
 from blackmanager.core import bot, database
 
 # Importing these modules registers every vkbottle handler on the shared bot.
 from blackmanager import events as _events  # noqa: F401,E402
 from blackmanager import chat_handler as _chat_handler  # noqa: F401,E402
+
+APPLICATION_READY = Event()
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -19,9 +21,9 @@ class HealthHandler(BaseHTTPRequestHandler):
 
     def _respond(self, include_body: bool = True) -> None:
         if self.path in {"/", "/health", "/healthz"}:
-            status = 200
+            status = 200 if APPLICATION_READY.is_set() else 503
             payload = {
-                "status": "ok",
+                "status": "ok" if APPLICATION_READY.is_set() else "starting",
                 "service": "blackmanager-lite",
             }
         else:
@@ -64,6 +66,7 @@ def start_health_server() -> ThreadingHTTPServer:
 async def prepare_database() -> None:
     """Fail startup early when the Railway MySQL connection is invalid."""
     await database.get_pool()
+    APPLICATION_READY.set()
     print("MySQL connection pool is ready")
 
 

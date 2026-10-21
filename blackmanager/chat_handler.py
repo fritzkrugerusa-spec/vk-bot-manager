@@ -1,8 +1,12 @@
 """Top-level chat message parsing, checks, and command dispatch."""
 
+import logging
+
 from .commands.context import CommandContext
 from .commands.dispatcher import dispatch
 from .core import *  # noqa: F403
+
+LOGGER = logging.getLogger(__name__)
 
 
 @bot.on.chat_message()
@@ -118,7 +122,16 @@ async def on_chat_message(message: Message):
             chat_id=chat_id,
             peer_id=peer_id,
         )
-        return await dispatch(context)
+        try:
+            return await dispatch(context)
+        except Exception as error:
+            LOGGER.exception("Command /%s failed in chat %s", command, chat_id)
+            await message.reply(
+                f'Ошибка выполнения /{command}: {type(error).__name__}. '
+                'Подробности записаны в лог Render.',
+                disable_mentions=1,
+            )
+            return True
     else:
         if user_id < 1:
             return True
