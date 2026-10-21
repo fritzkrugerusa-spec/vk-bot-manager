@@ -15,6 +15,17 @@ from .settings import load_app_settings
 settings = load_app_settings()
 bot = Bot(token=settings.bot_token)
 
+DEFAULT_WELCOME = (
+    "%n, добро пожаловать в беседу!\n"
+    "Не забудь прочитать закреплённое сообщение!\n"
+    "Посмотреть ссылки на официальные ресурсы проекта: «/info»"
+)
+CHAT_TYPES = {
+    "helper": {"title": "хелперов", "antiflood": 1, "silence": 0, "silence_role": 1},
+    "adm": {"title": "администраторов", "antiflood": 1, "silence": 1, "silence_role": 3},
+    "leader": {"title": "руководителей", "antiflood": 1, "silence": 1, "silence_role": 4},
+}
+
 async def get_logic(number = int):
     if number < 1: return False
     else: return True
@@ -54,10 +65,10 @@ async def getID(arg=str):
         return False
 
 async def get_registration_date(user_id=int):
-    vk_link = f"http://vk.com/foaf.php?id={user_id}"
+    vk_link = f"https://vk.com/foaf.php?id={user_id}"
     try:
         def load_foaf() -> str:
-            with urlopen(vk_link, timeout=10) as response:
+            with urlopen(vk_link, timeout=3) as response:
                 return response.read().decode("windows-1251")
 
         vk_xml = await asyncio.to_thread(load_foaf)
@@ -109,12 +120,13 @@ async def check_chat(chat_id=int):
     if await sql.fetchone() == None: return False
     else: return True
 
-async def new_chat(chat_id=int, peer_id=int, owner_id=int):
+async def ensure_chat_tables(chat_id: int):
+    """Create all per-chat tables. Safe to call repeatedly during /sync."""
+    if not isinstance(chat_id, int) or chat_id < 1:
+        raise ValueError("Invalid chat_id")
     await sql.execute(
-        "INSERT INTO chats VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0)",
-        (chat_id, peer_id, owner_id, "Добро пожаловать, уважаемый %i пользователь!"),
+        f"CREATE TABLE IF NOT EXISTS permissions_{chat_id} (user_id BIGINT, level BIGINT);"
     )
-    await sql.execute(f"CREATE TABLE IF NOT EXISTS permissions_{chat_id} (user_id BIGINT, level BIGINT);")
     await sql.execute(f"CREATE TABLE IF NOT EXISTS nicks_{chat_id} (user_id BIGINT, nick TEXT);")
     await sql.execute(f"CREATE TABLE IF NOT EXISTS banwords_{chat_id} (banword TEXT);")
     await sql.execute(f"CREATE TABLE IF NOT EXISTS warns_{chat_id} (user_id BIGINT, count BIGINT, moder BIGINT, reason TEXT, date DOUBLE, date_string TEXT);")
@@ -123,6 +135,15 @@ async def new_chat(chat_id=int, peer_id=int, owner_id=int):
     await sql.execute(f"CREATE TABLE IF NOT EXISTS messages_{chat_id} (user_id BIGINT, date DOUBLE, date_string TEXT, message_id BIGINT, cmid BIGINT);")
     await sql.execute(f"CREATE TABLE IF NOT EXISTS warnhistory_{chat_id} (user_id BIGINT, count BIGINT, moder BIGINT, reason TEXT, date DOUBLE, date_string TEXT);")
     await sql.execute(f"CREATE TABLE IF NOT EXISTS punishments_{chat_id} (user_id BIGINT, date TEXT);")
+
+async def new_chat(chat_id=int, peer_id=int, owner_id=int):
+    await sql.execute(
+        "INSERT INTO chats (chat_id, peer_id, owner_id, welcome_text, in_pull, "
+        "invite_kick, leave_kick, `filter`, antiflood, silence, chat_type) "
+        "VALUES (?, ?, ?, ?, 0, 0, 0, 0, 1, 0, 'helper')",
+        (chat_id, peer_id, owner_id, DEFAULT_WELCOME),
+    )
+    await ensure_chat_tables(chat_id)
     await database.commit()
 
 async def get_role(user_id = int, chat_id = int):
@@ -379,6 +400,25 @@ async def check_quit(chat_id=int):
     else:
         return await get_logic(fetch[0])
 
+async def get_chat_type(chat_id: int) -> str:
+    await sql.execute("SELECT chat_type FROM chats WHERE chat_id = ?", (chat_id,))
+    row = await sql.fetchone()
+    value = row[0] if row else "helper"
+    return value if value in CHAT_TYPES else "helper"
+
+async def set_chat_type(chat_id: int, chat_type: str):
+    if chat_type not in CHAT_TYPES:
+        raise ValueError("Unknown chat type")
+    options = CHAT_TYPES[chat_type]
+    await sql.execute(
+        "UPDATE chats SET chat_type = ?, antiflood = ?, silence = ? WHERE chat_id = ?",
+        (chat_type, options["antiflood"], options["silence"], chat_id),
+    )
+    await database.commit()
+
+async def get_silence_min_role(chat_id: int) -> int:
+    return int(CHAT_TYPES[await get_chat_type(chat_id)]["silence_role"])
+
 async def get_banwords(chat_id=int):
     await sql.execute(f"SELECT * FROM banwords_{chat_id}")
     banwords = []
@@ -412,13 +452,30 @@ async def new_message(user_id=int, message_id=int, cmid=int, chat_id=int):
 async def checkban(user_id=int, chat_id=int):
     await sql.execute(f"SELECT * FROM bans_{chat_id} WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
-    if fetch == None: return False
-    else:
+    if fetch is not None:
         return {
             'moder': fetch[1],
             'reason': fetch[2],
             'date': fetch[4]
         }
+    await sql.execute("SELECT owner_id, in_pull FROM chats WHERE chat_id = ?", (chat_id,))
+    chat = await sql.fetchone()
+    if chat is None or not chat[1]:
+        return False
+    await sql.execute(
+        "SELECT moder_id, reason, date_string FROM server_bans "
+        "WHERE owner_id = ? AND server_id = ? AND user_id = ? "
+        "ORDER BY date DESC LIMIT 1",
+        (chat[0], chat[1], user_id),
+    )
+    server_ban_row = await sql.fetchone()
+    if server_ban_row is None:
+        return False
+    return {
+        'moder': server_ban_row[0],
+        'reason': server_ban_row[1],
+        'date': server_ban_row[2],
+    }
 
 async def ban(user_id=int, moder=int, chat_id=int, reason=str):
     await sql.execute(f"SELECT user_id FROM bans_{chat_id} WHERE user_id = {user_id}")
@@ -483,10 +540,113 @@ async def get_pull_chats(chat_id=int):
 
     return result
 
+async def _replace_table_rows(table: str, rows: list[tuple]):
+    """Replace a synchronized table with an already consolidated snapshot."""
+    await sql.execute(f"DELETE FROM {table}")
+    for row in rows:
+        placeholders = ", ".join("?" for _ in row)
+        await sql.execute(f"INSERT INTO {table} VALUES ({placeholders})", row)
+
+async def sync_server_data(chat_id: int) -> dict[str, int]:
+    """Merge shared moderation state across chats in the same owner/server group."""
+    linked = await get_pull_chats(chat_id)
+    chats = list(dict.fromkeys((linked or []) + [chat_id]))
+    for linked_chat in chats:
+        await ensure_chat_tables(linked_chat)
+        await sql.execute(
+            "UPDATE chats SET welcome_text = ? WHERE chat_id = ? "
+            "AND welcome_text = ?",
+            (DEFAULT_WELCOME, linked_chat, "Добро пожаловать, уважаемый %i пользователь!"),
+        )
+
+    # A role can only become stronger during a merge. For mutable records the
+    # newest timestamp wins. The current chat wins nickname conflicts.
+    roles: dict[int, tuple] = {}
+    nicks: dict[int, tuple] = {}
+    bans: dict[int, tuple] = {}
+    warns: dict[int, tuple] = {}
+    mutes: dict[int, tuple] = {}
+    ban_words: set[tuple] = set()
+    warn_history: set[tuple] = set()
+    punishments: set[tuple] = set()
+
+    scan_order = [item for item in chats if item != chat_id] + [chat_id]
+    for source_chat in scan_order:
+        await sql.execute(f"SELECT * FROM permissions_{source_chat}")
+        for row in await sql.fetchall():
+            previous = roles.get(row[0])
+            if previous is None or row[1] > previous[1]:
+                roles[row[0]] = row
+
+        await sql.execute(f"SELECT * FROM nicks_{source_chat}")
+        for row in await sql.fetchall():
+            nicks[row[0]] = row
+
+        for name, target, date_index in (
+            ("bans", bans, 3), ("warns", warns, 4), ("mutes", mutes, 3)
+        ):
+            await sql.execute(f"SELECT * FROM {name}_{source_chat}")
+            for row in await sql.fetchall():
+                previous = target.get(row[0])
+                if previous is None or float(row[date_index]) >= float(previous[date_index]):
+                    target[row[0]] = row
+
+        await sql.execute(f"SELECT * FROM banwords_{source_chat}")
+        ban_words.update(await sql.fetchall())
+        await sql.execute(f"SELECT * FROM warnhistory_{source_chat}")
+        warn_history.update(await sql.fetchall())
+        await sql.execute(f"SELECT * FROM punishments_{source_chat}")
+        punishments.update(await sql.fetchall())
+
+    snapshots = {
+        "permissions": list(roles.values()),
+        "nicks": list(nicks.values()),
+        "bans": list(bans.values()),
+        "warns": list(warns.values()),
+        "mutes": list(mutes.values()),
+        "banwords": list(ban_words),
+        "warnhistory": list(warn_history),
+        "punishments": list(punishments),
+    }
+    for destination_chat in chats:
+        for name, rows in snapshots.items():
+            await _replace_table_rows(f"{name}_{destination_chat}", rows)
+    await database.commit()
+    return {"chats": len(chats), **{name: len(rows) for name, rows in snapshots.items()}}
+
 async def get_pull_id(chat_id=int):
     await sql.execute(f"SELECT in_pull FROM chats WHERE chat_id = {chat_id}")
     fetch = await sql.fetchone()
     return fetch[0]
+
+async def server_ban(user_id: int, moder_id: int, chat_id: int, reason: str):
+    await sql.execute("SELECT owner_id, in_pull FROM chats WHERE chat_id = ?", (chat_id,))
+    scope = await sql.fetchone()
+    if scope is None or not scope[1]:
+        raise ValueError("Chat is not linked to a server")
+    owner_id, server_id = scope
+    date_string = str(datetime.now()).split('.')[0]
+    await sql.execute(
+        "DELETE FROM server_bans WHERE owner_id = ? AND server_id = ? AND user_id = ?",
+        (owner_id, server_id, user_id),
+    )
+    await sql.execute(
+        "INSERT INTO server_bans "
+        "(owner_id, server_id, user_id, moder_id, reason, date, date_string) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (owner_id, server_id, user_id, moder_id, reason, time.time(), date_string),
+    )
+    await database.commit()
+
+async def server_unban(user_id: int, chat_id: int):
+    await sql.execute("SELECT owner_id, in_pull FROM chats WHERE chat_id = ?", (chat_id,))
+    scope = await sql.fetchone()
+    if scope is not None and scope[1]:
+        await sql.execute(
+            "DELETE FROM server_bans WHERE owner_id = ? AND server_id = ? AND user_id = ?",
+            (scope[0], scope[1], user_id),
+        )
+        await database.commit()
 
 async def rnickall(chat_id=int):
     await sql.execute(f"DELETE FROM nicks_{chat_id}")

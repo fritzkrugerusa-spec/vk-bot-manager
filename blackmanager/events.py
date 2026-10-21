@@ -2,6 +2,15 @@
 
 from .core import *  # noqa: F403
 
+BOT_ADDED_TEXT = (
+    "Бот добавлен в беседу, выдайте мне администратора, а затем введите /sync "
+    "для синхронизации c базой данных!\n"
+    "Также с помощью /type Вы можете выбрать тип беседы!"
+)
+
+def _is_this_bot(message: Message, member_id: int | None) -> bool:
+    return member_id is not None and member_id == -abs(message.group_id)
+
 @bot.on.chat_message(rules.ChatActionRule("chat_kick_user"))
 async def user_leave(message: Message) -> None:
     user_id = message.from_id
@@ -23,6 +32,10 @@ async def user_leave(message: Message) -> None:
 async def user_joined_link(message: Message) -> None:
     user_id = message.from_id
     chat_id = message.chat_id
+    member_id = getattr(message.action, "member_id", None)
+    if _is_this_bot(message, member_id):
+        await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
+        return True
     if not await check_chat(chat_id): return True
     checkban_str = await checkban(user_id, chat_id)
     if checkban_str:
@@ -51,10 +64,11 @@ async def user_joined(message: Message) -> None:
     invited_user = message.action.member_id
     user_id = message.from_id
     chat_id = message.chat_id
+    if _is_this_bot(message, invited_user):
+        await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
+        return True
     if not await check_chat(chat_id): return True
-    if invited_user == -224437676:
-        await message.answer("Бот успешно добавлен в беседу!\nДля его активации, выдайте боту звезду в беседе и напишите /start!")
-    elif user_id == invited_user:
+    if user_id == invited_user:
         checkban_str = await checkban(invited_user, chat_id)
         if checkban_str:
             try:await bot.api.messages.remove_chat_user(chat_id, invited_user)

@@ -4,7 +4,7 @@ from ..core import *  # noqa: F403
 from .context import CommandContext
 
 
-COMMANDS = frozenset(['quiet', 'silence', 'тишина', 'skick', 'снят', 'скик', 'sban', 'сбан', 'sunban', 'санбан', 'сунбан', 'addsenmoder', 'senmoder', 'rnickall', 'allrnick', 'arnick', 'mrnick', 'sremovenick', 'srnick', 'szov', 'serverzov', 'сзов', 'srole', 'prole', 'pullrole'])
+COMMANDS = frozenset(['quiet', 'silence', 'тишина', 'skick', 'снят', 'скик', 'sban', 'сбан', 'sunban', 'санбан', 'сунбан', 'addsenmoder', 'senmoder', 'rnickall', 'allrnick', 'arnick', 'mrnick', 'ssetnick', 'ssnick', 'ссетник', 'sremovenick', 'srnick', 'szov', 'serverzov', 'сзов', 'srole', 'prole', 'pullrole'])
 
 
 async def handle(context: CommandContext):
@@ -102,6 +102,7 @@ async def handle(context: CommandContext):
         if not reason:
             await message.reply('Укажите причину блокировки!')
             return True
+        await server_ban(user, user_id, chat_id, reason)
         for i in pull:
             try:
                 await ban(user, user_id, i, reason)
@@ -139,6 +140,7 @@ async def handle(context: CommandContext):
         if not pull:
             await message.reply('Сначала укажите сетку бесед, используя /pull <число>')
             return True
+        await server_unban(user, chat_id)
         for i in pull:
             try:
                 await unban(user, i)
@@ -172,6 +174,42 @@ async def handle(context: CommandContext):
             return True
         await rnickall(chat_id)
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) очистил(-а) ники в беседе', disable_mentions=1)
+    if command in ['ssetnick', 'ssnick', 'ссетник']:
+        if await get_role(user_id, chat_id) < 3:
+            await message.reply('Недостаточно прав!', disable_mentions=1)
+            return True
+        user = int
+        arg = 0
+        if message.reply_message:
+            user = message.reply_message.from_id
+            arg = 1
+        elif message.fwd_messages and message.fwd_messages[0].from_id > 0:
+            user = message.fwd_messages[0].from_id
+            arg = 1
+        elif len(arguments) >= 2 and await getID(arguments[1]):
+            user = await getID(arguments[1])
+            arg = 2
+        else:
+            await message.reply('Укажите пользователя!', disable_mentions=1)
+            return True
+        if await equals_roles(user_id, user, chat_id) < 2:
+            await message.reply('Вы не можете установить ник данному пользователю!', disable_mentions=1)
+            return True
+        nick = await get_string(arguments, arg)
+        if not nick:
+            await message.reply('Укажите ник пользователя!', disable_mentions=1)
+            return True
+        pull = await get_pull_chats(chat_id)
+        if not pull:
+            await message.reply('Сначала привяжите беседу к серверу командой /server <ID>.')
+            return True
+        for linked_chat in pull:
+            await setnick(user, linked_chat, nick)
+        await message.answer(
+            f'@id{user_id} ({await get_user_name(user_id, chat_id)}) установил(-а) '
+            f'ник «{nick}» пользователю @id{user} во всех беседах сервера.',
+            disable_mentions=1,
+        )
     if command in ['sremovenick', 'srnick']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)

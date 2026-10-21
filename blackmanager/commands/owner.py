@@ -4,7 +4,7 @@ from ..core import *  # noqa: F403
 from .context import CommandContext
 
 
-COMMANDS = frozenset(['antiflood', 'af', 'welcome', 'welcometext', 'wtext', 'invite', 'leave', 'addsenadmin', 'addsenadm', 'senadm', 'senadmin', 'pull', 'setpull', 'editowner', 'owner', 'setowner'])
+COMMANDS = frozenset(['antiflood', 'af', 'welcome', 'welcometext', 'wtext', 'invite', 'leave', 'addsenadmin', 'addsenadm', 'senadm', 'senadmin', 'садмин', 'pull', 'setpull', 'server', 'сервер', 'type', 'тип', 'editowner', 'owner', 'setowner'])
 
 
 async def handle(context: CommandContext):
@@ -54,7 +54,7 @@ async def handle(context: CommandContext):
             await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) включил(-а) функцию исключения при выходе')
         else:
             await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выключил(-а) функцию исключения при выходе')
-    if command in ['addsenadmin', 'addsenadm', 'senadm', 'senadmin']:
+    if command in ['addsenadmin', 'addsenadm', 'senadm', 'senadmin', 'садмин']:
         if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
@@ -71,7 +71,7 @@ async def handle(context: CommandContext):
             return True
         await roleG(user, chat_id, 4)
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) права старшего администратора @id{user} ({await get_user_name(user, chat_id)})', disable_mentions=1)
-    if command in ['pull', 'setpull']:
+    if command in ['pull', 'setpull', 'server', 'сервер']:
         if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
@@ -91,7 +91,27 @@ async def handle(context: CommandContext):
             await message.reply('ID сетки не должен быть больше 2000')
             return True
         await set_pull(chat_id, setka)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) изменил(-а) сетку беседы на {setka}')
+        if setka == 0:
+            await message.answer('Вы отвязали беседу от сервера.', disable_mentions=1)
+        else:
+            await message.answer(f'Вы привязали беседу к серверу: «{setka}»', disable_mentions=1)
+    if command in ['type', 'тип']:
+        if await get_role(user_id, chat_id) < 5:
+            await message.reply('Недостаточно прав!', disable_mentions=1)
+            return True
+        if len(arguments) < 2:
+            current = await get_chat_type(chat_id)
+            await message.reply(
+                f'Текущий тип беседы: {current}. Доступные типы: adm, helper, leader.',
+                disable_mentions=1,
+            )
+            return True
+        chat_type = arguments_lower[1]
+        if chat_type not in CHAT_TYPES:
+            await message.reply('Неизвестный тип. Доступные типы: adm, helper, leader.', disable_mentions=1)
+            return True
+        await set_chat_type(chat_id, chat_type)
+        await message.answer(f'Вы установили тип беседы: {CHAT_TYPES[chat_type]["title"]}', disable_mentions=1)
     if command in ['editowner', 'owner', 'setowner']:
         if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)

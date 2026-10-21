@@ -16,6 +16,8 @@ services:
         value: "20"
       - key: NONICK_MAX
         value: "20"
+      - key: INFO_TEXT
+        value: "Официальные ресурсы проекта пока не настроены."
       - key: MYSQL_POOL_MIN_SIZE
         value: "1"
       - key: MYSQL_POOL_MAX_SIZE

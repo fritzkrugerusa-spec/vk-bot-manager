@@ -33,7 +33,7 @@ async def on_chat_message(message: Message):
                 except:
                     pass
                 return True
-            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < 1:
+            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < await get_silence_min_role(chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                 except:
@@ -50,6 +50,31 @@ async def on_chat_message(message: Message):
                         except:
                             pass
                         return True
+        if command in ['sync', 'синхронизация', 'синхронизировать']:
+            chat_exists = await check_chat(chat_id)
+            try:
+                conversation = await bot.api.messages.get_conversations_by_id(
+                    peer_ids=peer_id,
+                    extended=1,
+                    fields='chat_settings',
+                    group_id=message.group_id,
+                )
+                items = json.loads(conversation.json()).get('items', [])
+                owner = int(items[0]['chat_settings']['owner_id'])
+            except (IndexError, KeyError, TypeError, ValueError):
+                await message.reply('Не удалось определить владельца беседы. Проверьте права администратора у бота.', disable_mentions=1)
+                return True
+            if (not chat_exists and owner != user_id) or (chat_exists and await get_role(user_id, chat_id) < 5):
+                await message.reply('Синхронизацию может выполнить только владелец беседы!', disable_mentions=1)
+                return True
+            if not chat_exists:
+                await new_chat(chat_id, peer_id, owner)
+            else:
+                await ensure_chat_tables(chat_id)
+            await sync_server_data(chat_id)
+            await message.reply('Синхронизация с базой данных прошла успешно!', disable_mentions=1)
+            return True
+
         if command in ['start', 'старт', 'активировать']:
             if await check_chat(chat_id):
                 await message.reply('Бот уже активирован!', disable_mentions=1)
@@ -104,7 +129,7 @@ async def on_chat_message(message: Message):
                 except:
                     pass
                 return True
-            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < 1:
+            elif await check_quit(chat_id) and await get_role(user_id, chat_id) < await get_silence_min_role(chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                 except:
@@ -123,7 +148,7 @@ async def on_chat_message(message: Message):
                             pass
                         return True
             await new_message(user_id, message.message_id, message.conversation_message_id, chat_id)
-            if await get_spam(user_id, chat_id) and await get_role(user_id, chat_id) < 1:
+            if await get_antiflood(chat_id) and await get_spam(user_id, chat_id) and await get_role(user_id, chat_id) < 1:
                 keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
                 await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за спам!', disable_mentions=1, keyboard=keyboard)
                 await mute(user_id, chat_id, 'Bot', 'Спам', 30)

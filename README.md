@@ -1,4 +1,4 @@
-# BlackManager Lite — Railway MySQL + Render
+# BlackManager Lite — External MySQL + Render
 
 VK-бот работает через VK Long Poll, хранит данные в MySQL и одновременно
 поднимает HTTP health endpoint для Render и внешнего мониторинга.
@@ -29,28 +29,32 @@ migrate_sqlite_to_mysql.py           однократный перенос datab
 
 ```env
 BOT_TOKEN=токен_сообщества_vk
-MYSQL_PUBLIC_URL=mysql://root:пароль@hostname.proxy.rlwy.net:порт/railway
+MYSQL_PUBLIC_URL=mysql://пользователь:пароль@mysql-хост:3306/база
 MYSQL_SSL=false
 NICKS_MAX=20
 NONICK_MAX=20
+INFO_TEXT=Официальные ресурсы проекта пока не настроены.
 MYSQL_POOL_MIN_SIZE=1
 MYSQL_POOL_MAX_SIZE=5
 ```
 
-`MYSQL_PUBLIC_URL` берётся в Railway: **MySQL → Connect → Public Network**.
+Для FreeDB используйте host, port, user, password и имя базы из Dashboard.
+Для Railway берите публичный URL в **MySQL → Connect → Public Network**.
 Не используйте на Render адрес `*.railway.internal`: он доступен только
-сервисам внутри Railway. Если пароль в URL содержит специальные символы, URL
-из Railway следует копировать целиком, не собирать вручную.
+сервисам внутри Railway. Если пароль содержит специальные символы, его нужно
+URL-кодировать или копировать готовый URL провайдера целиком.
 
 `.env` и старый `config.json` исключены из Git. Конфигурация приложения
 читается только из переменных окружения; `config.json` больше не нужен.
 
-## Railway MySQL
+## Внешний MySQL
 
-1. Создайте проект Railway и добавьте сервис **MySQL**.
-2. Откройте MySQL → **Settings/Networking** и включите **Public Network / TCP Proxy**.
-3. В **Connect** скопируйте публичный MySQL URL (`MYSQL_PUBLIC_URL`).
-4. Не публикуйте этот URL: в нём находится пароль базы.
+Укажите публичный URL провайдера в `MYSQL_PUBLIC_URL`. Без CA-файла FreeDB
+используйте `MYSQL_SSL=false`; пакет `cryptography` шифрует пароль при
+`caching_sha2_password`-аутентификации. Для полноценного TLS загрузите выданный
+FreeDB `ca.pem` в Render как Secret File, установите `MYSQL_SSL=true` и задайте
+`MYSQL_SSL_CA=/etc/secrets/freedb-ca.pem`.
+Не публикуйте URL: в нём находится пароль базы.
 
 ## Render без Docker
 
@@ -108,6 +112,37 @@ python main.py
 ```
 
 Для локальной проверки health endpoint откройте `http://127.0.0.1:10000/health`.
+
+## Первичная настройка беседы
+
+После добавления сообщества в беседу выдайте ему права администратора, затем
+выполните `/sync` от имени владельца беседы. Команда создаёт недостающие таблицы
+и объединяет роли, ники, баны, муты, предупреждения и их историю во всех
+беседах одной сетки.
+
+- `/server 92` — привязать беседу к сетке 92 (совместимо с `/setpull 92`);
+- `/type helper` — антифлуд включён, тишина выключена;
+- `/type adm` — антифлуд и тишина включены, писать могут роли 3+;
+- `/type leader` — антифлуд и тишина включены, писать могут роли 4+;
+- `/ssetnick @id123 Ник` — установить ник во всех беседах сетки;
+- `/садмин @id123` — выдать роль старшего администратора;
+- `/info` — показать текст из переменной `INFO_TEXT`.
+
+Сетка объединяет только беседы с одинаковыми владельцем и ID сервера. Это не
+позволяет чужой беседе получить данные, просто угадав номер сервера.
+
+## Структура таблиц MySQL
+
+Данные больше не разделяются по таблицам `mutes_1`, `mutes_2`, `bans_1` и т. д.
+Используются общие таблицы `mutes`, `bans`, `nicks`, `permissions`, `warns`,
+`warnhistory`, `messages`, `punishments` и `banwords`; номер беседы хранится в
+поле `chat_id`. Сетевые блокировки `/sban` дополнительно хранятся в таблице
+`server_bans` с полем `server_id`.
+
+При первом запуске старая структура переносится автоматически. Каждая таблица
+с суффиксом ID копируется в общую таблицу внутри транзакции и удаляется только
+после успешного копирования. Выполненные переносы отмечаются в
+`schema_migrations`.
 
 ## Лицензия
 

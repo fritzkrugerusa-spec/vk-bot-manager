@@ -31,6 +31,7 @@ class AppSettings:
     bot_token: str
     nicks_max: int
     nonick_max: int
+    info_text: str
     mysql: MySQLSettings
 
 
@@ -130,6 +131,7 @@ def load_app_settings(require_bot_token: bool = True) -> AppSettings:
         bot_token=bot_token,
         nicks_max=_positive_int("NICKS_MAX", _env("NICKS_MAX") or 20),
         nonick_max=_positive_int("NONICK_MAX", _env("NONICK_MAX") or 20),
+        info_text=_env("INFO_TEXT") or "Официальные ресурсы проекта пока не настроены.",
         mysql=load_mysql_settings(),
     )
 
