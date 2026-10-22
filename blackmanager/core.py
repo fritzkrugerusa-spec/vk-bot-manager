@@ -380,7 +380,8 @@ async def get_vk_names(user_ids) -> dict[int, str]:
 
     if unresolved:
         try:
-            profiles = await bot.api.users.get(user_ids=unresolved)
+            # ДОБАВЛЕН ПАРАМЕТР lang="ru" для принудительного возврата на русском
+            profiles = await bot.api.users.get(user_ids=unresolved, lang="ru")
             await cache_vk_profiles(profiles)
             for profile in profiles:
                 result[int(profile.id)] = f"{profile.first_name} {profile.last_name}".strip()
@@ -393,6 +394,7 @@ async def get_vk_names(user_ids) -> dict[int, str]:
     for user_id in ids:
         result.setdefault(user_id, "Удалённый профиль")
     return result
+
 
 async def get_vk_name(user_id: int) -> str:
     if user_id < 0:
@@ -429,7 +431,7 @@ def alternative_commands_text(role: int) -> str:
     return "\n".join(lines)
 
 def help_commands_text(role: int) -> str:
-    lines = [f"Список доступных команд — {ROLE_NAMES.get(int(role), ROLE_NAMES[0])}"]
+    lines = [f"Список доступных команд\n\n"]
     for level, commands in HELP_COMMANDS.items():
         if level <= int(role):
             lines.extend(commands)
@@ -1265,7 +1267,7 @@ async def user_statistics(user_id: int, chat_id: int) -> dict:
 def format_user_statistics(stats: dict) -> str:
     yes_no = lambda value: "Да" if value else "Нет"
     return (
-        f"Информация о пользователе {stats['user']}\n"
+        f"Информация о {stats['user']}\n"
         f"Роль: {stats['role']}\n"
         f"Блокировок: {stats['block_count']}\n"
         f"Общая блокировка в чатах: {yes_no(stats['server_ban'])}\n"

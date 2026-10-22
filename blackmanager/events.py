@@ -56,7 +56,7 @@ async def user_joined_link(message: Message) -> None:
     member_id = getattr(message.action, "member_id", None)
     if _is_this_bot(message, member_id):
         await message.answer(
-            BOT_ADDED_TEXT, disable_mentions=1, keyboard=start_chat_keyboard()
+            BOT_ADDED_TEXT, disable_mentions=1()
         )
         return True
     if not await check_chat(chat_id): return True
@@ -91,7 +91,7 @@ async def user_joined(message: Message) -> None:
     chat_id = message.chat_id
     if _is_this_bot(message, invited_user):
         await message.answer(
-            BOT_ADDED_TEXT, disable_mentions=1, keyboard=start_chat_keyboard()
+            BOT_ADDED_TEXT, disable_mentions=1()
         )
         return True
     if not await check_chat(chat_id): return True
@@ -179,7 +179,11 @@ async def handlers(message: GroupTypes.MessageEvent):
     if command == "private_developer":
         await edit_callback_message(
             message,
-            "Разработчик BlackManager\n\n@qq_joseph (qq_joseph)",
+            "TAHSHKENT HELPER — бот для управления и модерации бесед ВКонтакте.\n\n"
+        "Он помогает управлять ролями, предупреждениями, блокировками, "
+        "никами, антифлудом и связанными беседами сервера.\n\n"
+        "Разработчик: @qq_joseph (qq_joseph)\n\n"
+        "Выберите нужный раздел с помощью кнопок ниже.",
             private_menu_keyboard(),
         )
         return True
@@ -202,8 +206,8 @@ async def handlers(message: GroupTypes.MessageEvent):
         keyboard = sync_chat_keyboard(chat_id) if server_id and not is_synced else None
         await edit_callback_message(
             message,
-            f'Установлен тип беседы: {CHAT_TYPES[chat_type]["title"]}.\n'
-            + ('Теперь привяжите беседу: /server <ID>.' if not server_id else 'Теперь выполните /sync.'),
+            f'Установлен тип беседы: {CHAT_TYPES[chat_type]["title"]}.\n\n'
+            + ('Теперь привяжите беседу: /server "ID".' if not server_id else 'Теперь выполните /sync.'),
             keyboard,
         )
         return True

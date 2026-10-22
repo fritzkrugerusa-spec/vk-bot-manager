@@ -75,7 +75,7 @@ async def on_chat_message(message: Message):
             await new_chat(chat_id, peer_id, owner)
             await set_chat_title(chat_id, chat_title)
             await message.reply(
-                'Бот успешно активирован.\n'
+                'Бот успешно активирован.\n\n'
                 'Выберите тип беседы и привяжите её командой /server <ID>.\n'
                 'После привязки выполните /sync.',
                 disable_mentions=1,
