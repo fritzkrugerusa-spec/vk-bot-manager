@@ -183,7 +183,7 @@ async def handle(context: CommandContext):
             await message.reply(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) предупреждение @id{user} ({await get_user_name(user, chat_id)})\nПричина: {reason}\nКоличество предупреждений: {warns}', disable_mentions=1, keyboard=keyboard)
         else:
             keyboard = Keyboard(inline=True).add(Callback('Очистить', {'command': 'clear', 'chatId': chat_id, 'user': user}), color=KeyboardButtonColor.NEGATIVE)
-            await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) последнее предупреждение @id{user} ({await get_user_name(user, chat_id)}) (3/3)\nПричина: {reason}\n@id{user} (Пользователь) был исключен за большое количество предупреждений!', disable_mentions=1, keyboard=keyboard)
+            await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) последнее предупреждение @id{user} ({await get_user_name(user, chat_id)}) (3/3)\nПричина: {reason}\n@id{user} ({await get_user_name(user, chat_id)}) был исключен за большое количество предупреждений!', disable_mentions=1, keyboard=keyboard)
             try:
                 await bot.api.messages.remove_chat_user(chat_id, user)
             except:
@@ -232,9 +232,9 @@ async def handle(context: CommandContext):
         if not warns:
             string_info = 'Активных предупреждений нет!'
         else:
-            string_info = f"@id{warns['moder']} (Модератор) | {warns['reason']} | {warns['count']}/3 | {warns['time']}"
+            string_info = f"@id{warns['moder']} ({await get_user_name(warns['moder'], chat_id)}) | {warns['reason']} | {warns['count']}/3 | {warns['time']}"
         keyboard = Keyboard(inline=True).add(Callback('История предупреждений', {'command': 'warnhistory', 'user': user, 'chatId': chat_id}), color=KeyboardButtonColor.PRIMARY)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}), информация о активных предупреждениях @id{user} (пользователя):\n{string_info}', disable_mentions=1, keyboard=keyboard)
+        await message.answer(f'Активные предупреждения @id{user} ({await get_user_name(user, chat_id)}):\n{string_info}', disable_mentions=1, keyboard=keyboard)
     if command in ['warnhistory', 'historywarns', 'whistory', 'историяварнов', 'историяпредов']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -265,7 +265,7 @@ async def handle(context: CommandContext):
             warns_string = 'Пользователей с предупреждениями нет!'
         else:
             warns_string = '\n'.join(warns)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}), список пользователей с варнами:\n{warns_string}', disable_mentions=1)
+        await message.answer(f'Список пользователей с предупреждениями:\n{warns_string}', disable_mentions=1)
     if command in ['staff', 'стафф']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -403,7 +403,7 @@ async def handle(context: CommandContext):
             mute_time = str(do_time).split('.')[0]
             try:
                 int(gmute['moder'])
-                mute_string = f"@id{gmute['moder']} (Модератор) | {gmute['reason']} | {gmute['date']} | До: {mute_time}"
+                mute_string = f"@id{gmute['moder']} ({await get_user_name(int(gmute['moder']), chat_id)}) | {gmute['reason']} | {gmute['date']} | До: {mute_time}"
             except:
                 mute_string = f"Бот | {gmute['reason']} | {gmute['date']} | До: {mute_time}"
         await message.reply(f'Информация о муте @id{user} ({await get_user_name(user, chat_id)}):\n\n{mute_string}', disable_mentions=1)
@@ -416,7 +416,7 @@ async def handle(context: CommandContext):
             mutes_str = ''
         else:
             mutes_str = '\n'.join(mutes)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}), список пользователей с мутами:\n{mutes_str}', disable_mentions=1)
+        await message.answer(f'Список пользователей с мутами:\n{mutes_str}', disable_mentions=1)
     if command in ['clear', 'чистка', 'очистить', 'очистка']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -467,7 +467,7 @@ async def handle(context: CommandContext):
         if not getban:
             getban_str = 'Блокировок нет!'
         else:
-            getban_str = f"@id{getban['moder']} (Модератор) | {getban['reason']} | {getban['date']}"
+            getban_str = f"@id{getban['moder']} ({await get_user_name(getban['moder'], chat_id)}) | {getban['reason']} | {getban['date']}"
         await message.reply(f'Информация о блокировках @id{user} ({await get_user_name(user, chat_id)}):\n\n{getban_str}', disable_mentions=1)
     if command in ['delete', 'удалить']:
         if await get_role(user_id, chat_id) < 1:

@@ -175,7 +175,7 @@ async def handle(context: CommandContext):
                         else:
                             online_users.append(f"@id{i['id']} ({await get_user_name(i['id'], chat_id)}) -- 📱")
         olist_users = '\n'.join(online_users)
-        await message.reply(f'@id{user_id} ({await get_user_name(user_id, chat_id)}), cписок пользователей онлайн\n\n{olist_users}\n\nВсего в онлайн: {gi}', disable_mentions=1)
+        await message.reply(f'Список пользователей онлайн:\n\n{olist_users}\n\nВсего онлайн: {gi}', disable_mentions=1)
     if command in ['banlist', 'bans', 'банлист', 'баны']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
