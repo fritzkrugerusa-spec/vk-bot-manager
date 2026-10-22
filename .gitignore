@@ -1,6 +1,8 @@
 /.idea
 .env
 config.json
+database.db
+*.zip
 __pycache__/
 *.pyc
 .venv/

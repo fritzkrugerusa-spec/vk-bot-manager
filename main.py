@@ -10,6 +10,7 @@ from blackmanager.core import bot, database
 # Importing these modules registers every vkbottle handler on the shared bot.
 from blackmanager import events as _events  # noqa: F401,E402
 from blackmanager import chat_handler as _chat_handler  # noqa: F401,E402
+from blackmanager import private_handler as _private_handler  # noqa: F401,E402
 
 APPLICATION_READY = Event()
 
