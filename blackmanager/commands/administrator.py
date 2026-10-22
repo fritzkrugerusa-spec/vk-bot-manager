@@ -245,6 +245,7 @@ async def handle(context: CommandContext):
         for i in await get_pull_chats(chat_id):
             users = await bot.api.messages.get_conversation_members(peer_id=2000000000 + i, fields=['online_info', 'online'])
             users = json.loads(users.json())
+            await cache_vk_profiles(users.get('profiles', []))
             user_f = []
             gi = 0
             for b in users['profiles']:
@@ -253,7 +254,7 @@ async def handle(context: CommandContext):
                     if gi <= 100:
                         user_f.append(f"@id{b['id']} (🖤)")
             zov_users = ''.join(user_f)
-            await bot.api.messages.send(peer_id=2000000000 + i, message=f'🔔 Вы были вызваны @id{user_id} (администратором) бесед\n\n{zov_users}\n\n❗ Причина вызова: {reason}', random_id=0)
+            await bot.api.messages.send(peer_id=2000000000 + i, message=f'🔔 Вы были вызваны администратором беседы\n\n{zov_users}\n\n❗ Причина вызова: {reason}', random_id=0)
     if command in ['srole', 'prole', 'pullrole']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)

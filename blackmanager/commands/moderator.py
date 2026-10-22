@@ -76,7 +76,7 @@ async def handle(context: CommandContext):
             await message.reply(f'Ник {nick} никому не принадлежит!', disable_mentions=1)
         else:
             full_name = await get_vk_name(nick_result)
-            await message.reply(f'Ник {nick} принадлежит @id{nick_result} ({full_name})', disable_mentions=1)
+            await message.reply(f'Ник {nick} принадлежит — {full_name}', disable_mentions=1)
     if command in ['getnick', 'gnick', 'гник', 'гетник']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -463,12 +463,7 @@ async def handle(context: CommandContext):
         else:
             await message.reply('Укажите пользователя!', disable_mentions=1)
             return True
-        getban = await checkban(user, chat_id)
-        if not getban:
-            getban_str = 'Блокировок нет!'
-        else:
-            getban_str = f"@id{getban['moder']} ({await get_user_name(getban['moder'], chat_id)}) | {getban['reason']} | {getban['date']}"
-        await message.reply(f'Информация о блокировках @id{user} ({await get_user_name(user, chat_id)}):\n\n{getban_str}', disable_mentions=1)
+        await message.reply(await format_ban_information(user, chat_id), disable_mentions=1)
     if command in ['delete', 'удалить']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)

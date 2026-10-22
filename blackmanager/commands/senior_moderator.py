@@ -128,6 +128,7 @@ async def handle(context: CommandContext):
             return True
         users = await bot.api.messages.get_conversation_members(peer_id=message.peer_id, fields=['online_info', 'online'])
         users = json.loads(users.json())
+        await cache_vk_profiles(users.get('profiles', []))
         user_f = []
         gi = 0
         for i in users['profiles']:
@@ -136,7 +137,7 @@ async def handle(context: CommandContext):
                 if gi <= 100:
                     user_f.append(f"@id{i['id']} (🖤)")
         zov_users = ''.join(user_f)
-        await message.answer(f'🔔 Вы были вызваны @id{user_id} (администратором) беседы\n\n{zov_users}\n\n❗ Причина вызова: {reason}')
+        await message.answer(f'🔔 Вы были вызваны администратором беседы\n\n{zov_users}\n\n❗ Причина вызова: {reason}')
     if command in ['ozov', 'online', 'озов']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -147,6 +148,7 @@ async def handle(context: CommandContext):
             return True
         users = await bot.api.messages.get_conversation_members(peer_id=message.peer_id, fields=['online_info', 'online'])
         users = json.loads(users.json())
+        await cache_vk_profiles(users.get('profiles', []))
         online_users = []
         gi = 0
         for i in users['profiles']:
@@ -154,9 +156,9 @@ async def handle(context: CommandContext):
                 if not i['id'] == user_id:
                     gi = gi + 1
                     if gi <= 100:
-                        online_users.append(f"@id{i['id']} (♦️)")
+                        online_users.append(f"@id{i['id']} (❤️)")
         online_zov = ''.join(online_users)
-        await message.answer(f'🔔 Вы были вызваны @id{user_id} (администратором) беседы\n\n{online_zov}\n\n❗ Причина вызова: {reason}')
+        await message.answer(f'🔔 Вы были вызваны администратором беседы\n\n{online_zov}\n\n❗ Причина вызова: {reason}')
     if command in ['onlinelist', 'olist', 'олист']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
