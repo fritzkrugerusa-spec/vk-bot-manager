@@ -52,7 +52,7 @@ async def on_chat_message(message: Message):
                         except:
                             pass
                         return True
-        if command in ['sync', 'синхронизация', 'синхронизировать']:
+        if command in ['sync', 's', 'синхронизация', 'синхронизировать']:
             chat_exists = await check_chat(chat_id)
             try:
                 conversation = await bot.api.messages.get_conversations_by_id(
@@ -111,7 +111,10 @@ async def on_chat_message(message: Message):
             if user < 0:
                 await message.reply(f'Оригинальная ссылка [club{abs(user)}|сообщества]:\nhttps://vk.com/club{abs(user)}', disable_mentions=1)
                 return True
-            await message.reply(f'Оригинальная ссылка @id{user} (пользователя):\nhttps://vk.com/id{user}', disable_mentions=1)
+            await message.reply(
+                f'Оригинальная ссылка {await user_mention(user)}:\nhttps://vk.com/id{user}',
+                disable_mentions=1,
+            )
         if message.reply_message and message.reply_message.from_id < 0:
             return True
 

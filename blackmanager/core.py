@@ -14,6 +14,7 @@ from .settings import load_app_settings
 
 settings = load_app_settings()
 bot = Bot(token=settings.bot_token)
+BOT_STARTED_AT = time.monotonic()
 
 DEFAULT_WELCOME = (
     "%n, добро пожаловать в беседу!\n"
@@ -21,9 +22,65 @@ DEFAULT_WELCOME = (
     "Посмотреть ссылки на официальные ресурсы проекта: «/info»"
 )
 CHAT_TYPES = {
-    "helper": {"title": "хелперов", "antiflood": 1, "silence": 0, "silence_role": 1},
-    "adm": {"title": "администраторов", "antiflood": 1, "silence": 1, "silence_role": 3},
-    "leader": {"title": "руководителей", "antiflood": 1, "silence": 1, "silence_role": 4},
+    "helper": {"title": "помощников сервера", "antiflood": 1, "silence": 0, "invite_kick": 1, "silence_role": 1},
+    "adm": {"title": "администраторов", "antiflood": 1, "silence": 1, "invite_kick": 1, "silence_role": 3},
+    "leader": {"title": "лидеров организаций и их заместителей", "antiflood": 1, "silence": 0, "invite_kick": 1, "silence_role": 1},
+    "game": {"title": "игроков", "antiflood": 1, "silence": 0, "invite_kick": 0, "silence_role": 1},
+}
+ALT_COMMANDS = {
+    1: [
+        "\nКоманды модераторов:",
+        "/setnick — snick, nick, addnick, ник, сетник, аддник",
+        "/removenick — rnick, clearnick, cnick, удалитьник, снятьник",
+        "/getnick — gnick, гник, гетник",
+        "/getacc — acc, гетакк, аккаунт, account",
+        "/nlist — ники, всеники, nickslist, nicklist, nicks",
+        "/nonick — nonicks, nonicklist, nolist, nnlist, безников",
+        "/kick — кик, исключить",
+        "/warn — пред, варн, pred, предупреждение",
+        "/unwarn — унварн, анварн, снятьпред, минуспред",
+        "/getwarn — gwarn, getwarns, гетварн, гварн",
+        "/warnhistory — historywarns, whistory, историяварнов, историяпредов",
+        "/warnlist — warns, wlist, варны, варнлист",
+        "/staff — стафф",
+        "/reg — registration, regdate, рег, регистрация",
+        "/mute — мут, мьют, муте, addmute",
+        "/unmute — снятьмут, анмут, анмьют, унмут",
+        "/getmute — gmute, гмут, гетмут, чекмут",
+        "/mutelist — mutes, муты, мутлист",
+        "/clear — чистка, очистить, очистка",
+        "/getban — чекбан, гетбан, checkban",
+        "/delete — удалить",
+        "/alt — альт, альтернативные",
+    ],
+    2: [
+        "\nКоманды старших модераторов:",
+        "/ban — бан, блокировка", "/unban — унбан, снятьбан",
+        "/addmoder — moder", "/removerole — rrole, снятьроль",
+        "/zov — зов, вызов", "/online — ozov, озов",
+        "/onlinelist — olist, олист", "/banlist — bans, банлист, баны",
+        "/inactivelist — inactive, ilist", "/masskick — mkick, мкик",
+    ],
+    3: [
+        "\nКоманды администраторов:",
+        "/quiet — silence, тишина", "/skick — скик, снят",
+        "/sban — сбан", "/sunban — сунбан, санбан",
+        "/addsenmoder — senmoder", "/rnickall — allrnick, arnick, mrnick",
+        "/sremovenick — srnick", "/ssetnick — ssnick, servernick",
+        "/szov — serverzov, сзов", "/srole — prole, pullrole",
+    ],
+    4: [
+        "\nКоманды старших администраторов:",
+        "/addadmin — admin", "/pullinfo — pulli", "/banwords — bws, банворды",
+        "/filter", "/sremoverole — srrole",
+    ],
+    5: [
+        "\nКоманды владельца беседы:",
+        "/antiflood — af", "/welcometext — welcome, wtext",
+        "/invite", "/leave", "/addsenadmin — senadm, senadmin, садмин",
+        "/server — setpull, pull, сервер", "/type — тип (adm, leader, helper, game)",
+        "/sync — s, синхронизация", "/editowner — owner, setowner",
+    ],
 }
 PROFILE_CACHE_TTL = 21600
 _vk_name_cache: dict[int, tuple[str, float]] = {}
@@ -31,44 +88,34 @@ _chat_access_cache: dict[int, float] = {}
 _role_cache: dict[tuple[int, int], tuple[int, float]] = {}
 _chat_settings_cache: dict[int, tuple[dict, float]] = {}
 _mute_cache: dict[tuple[int, int], tuple[dict | bool, float]] = {}
+_known_chat_cache: dict[int, tuple[bool, float]] = {}
 
 async def get_logic(number = int):
     if number < 1: return False
     else: return True
 
 async def getID(arg=str):
-    arg_split = arg.split("|")
-    if arg_split[0] == arg:
-        try:
-            cc_split = arg.split("k.com/")
-            scr_split = await bot.api.utils.resolve_screen_name(cc_split[1])
-            x = json.loads(scr_split.json())
-            return int(x['object_id'])
-        except: pass
-        com_split = arg.split('vk.com/id')
-        try:
-            com_split[1]
-            if com_split[1].isnumeric():
-                return com_split[1]
-            else:
-                return False
-        except:
-            screen_split = arg.split('vk.com/')
-            try:
-                screen_split[1]
-                scr_split = await bot.api.utils.resolve_screen_name(screen_split[1])
-                ut_split = str(scr_split).split(' ')
-                obj_split = ut_split[1].split("_id=")
-                if not obj_split[1].isnumeric():
-                    return False
-                return obj_split[1]
-            except:
-                return False
-    try:
-        id_split = arg_split[0].split('id')
-        return int(id_split[1])
-    except:
+    value = str(arg or "").strip().strip("[]<>")
+    mention = re.search(r"(?:^|\[)id(\d+)(?:\||$)", value, re.IGNORECASE)
+    if mention:
+        return int(mention.group(1))
+    direct = re.fullmatch(r"(?:id)?(\d+)", value, re.IGNORECASE)
+    if direct:
+        return int(direct.group(1))
+    screen_name = re.sub(r"^https?://", "", value, flags=re.IGNORECASE)
+    screen_name = re.sub(r"^(?:www\.)?(?:vk\.com|vk\.ru)/", "", screen_name, flags=re.IGNORECASE)
+    screen_name = screen_name.split("?", 1)[0].strip("/")
+    if not screen_name or "/" in screen_name:
         return False
+    try:
+        resolved = await bot.api.utils.resolve_screen_name(screen_name)
+        object_id = getattr(resolved, "object_id", None)
+        object_type = str(getattr(resolved, "type", "user")).lower()
+        if object_id and "user" in object_type:
+            return int(object_id)
+    except Exception:
+        return False
+    return False
 
 async def get_registration_date(user_id=int):
     vk_link = f"https://vk.com/foaf.php?id={user_id}"
@@ -122,9 +169,14 @@ async def get_string(text=[], arg=int):
 database = MySQLDatabase(settings.mysql)
 sql = database.cursor()
 async def check_chat(chat_id=int):
-    await sql.execute(f"SELECT * FROM chats WHERE chat_id = {chat_id}")
-    if await sql.fetchone() == None: return False
-    else: return True
+    chat_id = int(chat_id)
+    cached = _known_chat_cache.get(chat_id)
+    if cached and time.time() - cached[1] < 60:
+        return cached[0]
+    await sql.execute("SELECT 1 FROM chats WHERE chat_id = ? LIMIT 1", (chat_id,))
+    exists = await sql.fetchone() is not None
+    _known_chat_cache[chat_id] = (exists, time.time())
+    return exists
 
 async def ensure_chat_tables(chat_id: int):
     """Create all per-chat tables. Safe to call repeatedly during /sync."""
@@ -146,35 +198,32 @@ async def new_chat(chat_id=int, peer_id=int, owner_id=int):
     await sql.execute(
         "INSERT INTO chats (chat_id, peer_id, owner_id, welcome_text, in_pull, "
         "invite_kick, leave_kick, `filter`, antiflood, silence, chat_type, chat_title) "
-        "VALUES (?, ?, ?, ?, 0, 0, 0, 0, 1, 0, 'helper', 'Беседа')",
+        "VALUES (?, ?, ?, ?, 0, 1, 0, 0, 1, 0, 'helper', 'Беседа')",
         (chat_id, peer_id, owner_id, DEFAULT_WELCOME),
     )
     await ensure_chat_tables(chat_id)
     await database.commit()
+    _known_chat_cache[int(chat_id)] = (True, time.time())
 
 async def get_role(user_id = int, chat_id = int):
     cache_key = (int(user_id), int(chat_id))
     cached = _role_cache.get(cache_key)
     if cached and time.time() - cached[1] < 15:
         return cached[0]
-    await sql.execute(f"SELECT level FROM global_managers WHERE user_id = {user_id}")
-    fetch = await sql.fetchone()
-    if fetch is not None and fetch[0] == 2:
-        _role_cache[cache_key] = (6, time.time())
-        return 6
-
-    await sql.execute(f"SELECT owner_id FROM chats WHERE chat_id = {chat_id}")
-    owner = await sql.fetchone()
-    if owner is not None and owner[0] == user_id:
-        _role_cache[cache_key] = (5, time.time())
-        return 5
-
-    await sql.execute(f"SELECT level FROM permissions_{chat_id} WHERE user_id = {user_id}")
-    fetch = await sql.fetchone()
-    if fetch is None:
-        _role_cache[cache_key] = (0, time.time())
-        return 0
-    level = int(fetch[0])
+    await sql.execute(
+        "SELECT "
+        "(SELECT MAX(level) FROM global_managers WHERE user_id = ?), "
+        "(SELECT MAX(owner_id) FROM chats WHERE chat_id = ?), "
+        "(SELECT MAX(level) FROM permissions WHERE chat_id = ? AND user_id = ?)",
+        (user_id, chat_id, chat_id, user_id),
+    )
+    manager_level, owner_id, local_level = await sql.fetchone() or (None, None, None)
+    if manager_level == 2:
+        level = 6
+    elif owner_id == user_id:
+        level = 5
+    else:
+        level = int(local_level or 0)
     _role_cache[cache_key] = (level, time.time())
     return level
 
@@ -275,11 +324,55 @@ async def ensure_bot_chat_access(chat_id: int, peer_id: int) -> bool:
         return False
 
 async def get_user_name(user_id=int, chat_id=int):
-    await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
-    fetch = await sql.fetchone()
-    if not fetch == None:
-        return fetch[0]
     return await get_vk_name(user_id)
+
+async def user_mention(user_id: int) -> str:
+    if int(user_id) < 0:
+        return "Бот"
+    return f"@id{int(user_id)} ({await get_vk_name(int(user_id))})"
+
+def alternative_commands_text(role: int) -> str:
+    lines = ["Альтернативные команды"]
+    for level, commands in ALT_COMMANDS.items():
+        if level <= int(role):
+            lines.extend(commands)
+    return "\n".join(lines)
+
+def private_menu_keyboard() -> Keyboard:
+    return (
+        Keyboard(inline=True)
+        .add(
+            Callback("Активность бота", {"command": "bot_activity"}),
+            color=KeyboardButtonColor.POSITIVE,
+        )
+        .row()
+        .add(
+            Callback("Информация о сервере", {"command": "server_info"}),
+            color=KeyboardButtonColor.NEGATIVE,
+        )
+    )
+
+def bot_uptime_text() -> str:
+    seconds = max(0, int(time.monotonic() - BOT_STARTED_AT))
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} д.")
+    if hours or days:
+        parts.append(f"{hours} ч.")
+    parts.extend((f"{minutes} мин.", f"{seconds} сек."))
+    return "✅ Бот активен\nВремя непрерывной работы: " + " ".join(parts)
+
+def private_welcome_text() -> str:
+    return (
+        "BlackManager — бот для управления и модерации бесед ВКонтакте.\n\n"
+        "Он помогает управлять ролями, предупреждениями, блокировками, "
+        "никами, антифлудом и связанными беседами сервера.\n\n"
+        "Разработчик: @qq_joseph (qq_joseph)\n\n"
+        "Выберите нужный раздел с помощью кнопок ниже."
+    )
 
 async def is_nick(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
@@ -505,17 +598,22 @@ async def mutelist(chat_id=int):
         ids.extend(int(row[1]) for row in fetch if str(row[1]).lstrip('-').isdigit() and int(row[1]) > 0)
         names = await get_vk_names(ids)
         for i in fetch:
-            if not await checkMute(chat_id, i[0]):
-                do_time = datetime.fromisoformat(i[4]) + timedelta(minutes=i[5])
-                mute_time = str(do_time).split('.')[0]
-                try:
-                    int(i[1])
-                    user_name = names.get(i[0], "Удалённый профиль")
-                    moder_name = names.get(int(i[1]), "Бот")
-                    mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | До: {mute_time}")
-                except (TypeError, ValueError):
-                    user_name = names.get(i[0], "Удалённый профиль")
-                    mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | Бот | До: {mute_time}")
+            do_time = datetime.fromisoformat(i[4]) + timedelta(minutes=i[5])
+            if datetime.now() > do_time:
+                await sql.execute(
+                    f"DELETE FROM mutes_{chat_id} WHERE user_id = ?", (i[0],)
+                )
+                _mute_cache[(int(i[0]), int(chat_id))] = (False, time.time())
+                continue
+            mute_time = str(do_time).split('.')[0]
+            try:
+                int(i[1])
+                user_name = names.get(i[0], "Удалённый профиль")
+                moder_name = names.get(int(i[1]), "Бот")
+                mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | До: {mute_time}")
+            except (TypeError, ValueError):
+                user_name = names.get(i[0], "Удалённый профиль")
+                mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | Бот | До: {mute_time}")
 
     return mutes
 
@@ -561,8 +659,9 @@ async def set_chat_type(chat_id: int, chat_type: str):
         raise ValueError("Unknown chat type")
     options = CHAT_TYPES[chat_type]
     await sql.execute(
-        "UPDATE chats SET chat_type = ?, antiflood = ?, silence = ? WHERE chat_id = ?",
-        (chat_type, options["antiflood"], options["silence"], chat_id),
+        "UPDATE chats SET chat_type = ?, antiflood = ?, silence = ?, invite_kick = ? "
+        "WHERE chat_id = ?",
+        (chat_type, options["antiflood"], options["silence"], options["invite_kick"], chat_id),
     )
     await database.commit()
     _chat_settings_cache.pop(int(chat_id), None)
@@ -709,10 +808,29 @@ async def get_pull_chats(chat_id=int):
 
 async def _replace_table_rows(table: str, rows: list[tuple]):
     """Replace a synchronized table with an already consolidated snapshot."""
-    await sql.execute(f"DELETE FROM {table}")
-    for row in rows:
-        placeholders = ", ".join("?" for _ in row)
-        await sql.execute(f"INSERT INTO {table} VALUES ({placeholders})", row)
+    match = re.fullmatch(r"([a-z_]+)_(\d+)", table)
+    if not match:
+        raise ValueError("Invalid synchronized table name")
+    base_table, chat_id = match.group(1), int(match.group(2))
+    if base_table not in {
+        "permissions", "nicks", "bans", "warns", "mutes", "banwords",
+        "warnhistory", "punishments",
+    }:
+        raise ValueError("Unsupported synchronized table")
+    await sql.execute(f"DELETE FROM {base_table} WHERE chat_id = ?", (chat_id,))
+    # One round trip per chunk instead of one MySQL request per record.
+    for offset in range(0, len(rows), 250):
+        chunk = rows[offset:offset + 250]
+        width = len(chunk[0]) + 1
+        placeholders = ", ".join(
+            "(" + ", ".join("?" for _ in range(width)) + ")" for _ in chunk
+        )
+        parameters = tuple(
+            value for row in chunk for value in (chat_id, *row)
+        )
+        await sql.execute(
+            f"INSERT INTO {base_table} VALUES {placeholders}", parameters
+        )
 
 async def sync_server_data(chat_id: int) -> dict[str, int]:
     """Merge shared moderation state across chats in the same owner/server group."""
@@ -779,6 +897,12 @@ async def sync_server_data(chat_id: int) -> dict[str, int]:
         for name, rows in snapshots.items():
             await _replace_table_rows(f"{name}_{destination_chat}", rows)
     await database.commit()
+    for cache_key in list(_role_cache):
+        if cache_key[1] in chats:
+            _role_cache.pop(cache_key, None)
+    for cache_key in list(_mute_cache):
+        if cache_key[1] in chats:
+            _mute_cache.pop(cache_key, None)
     return {"chats": len(chats), **{name: len(rows) for name, rows in snapshots.items()}}
 
 async def get_pull_id(chat_id=int):
@@ -921,11 +1045,12 @@ def format_moscow_time(value) -> str:
         return str(value)
 
 async def user_statistics(user_id: int, chat_id: int) -> dict:
-    role, warns, nick, messages = await asyncio.gather(
+    role, warns, nick, messages, full_name = await asyncio.gather(
         get_role(user_id, chat_id),
         get_warns(user_id, chat_id),
         get_nick(user_id, chat_id),
         message_stats(user_id, chat_id),
+        get_vk_name(user_id),
     )
     await sql.execute(
         "SELECT owner_id, in_pull FROM chats WHERE chat_id = ?",
@@ -944,7 +1069,7 @@ async def user_statistics(user_id: int, chat_id: int) -> dict:
         " AND user_id = ?), "
         "(SELECT COUNT(*) FROM bans WHERE user_id = ? AND chat_id IN "
         " (SELECT chat_id FROM chats WHERE owner_id = ? AND in_pull = ? "
-        " AND chat_type = 'helper'))",
+        " AND chat_type = 'game'))",
         (
             user_id, owner_id, server_id, server_id, chat_id,
             chat_id, user_id,
@@ -964,6 +1089,7 @@ async def user_statistics(user_id: int, chat_id: int) -> dict:
         5: "Владелец", 6: "Менеджер бота",
     }
     return {
+        "user": f"@id{user_id} ({full_name})",
         "role": roles.get(role, "Участник"),
         "block_count": block_count,
         "server_ban": server_ban_active,
@@ -978,7 +1104,7 @@ async def user_statistics(user_id: int, chat_id: int) -> dict:
 def format_user_statistics(stats: dict) -> str:
     yes_no = lambda value: "Да" if value else "Нет"
     return (
-        "Информация о пользователе\n"
+        f"Информация о пользователе {stats['user']}\n"
         f"Роль: {stats['role']}\n"
         f"Блокировок: {stats['block_count']}\n"
         f"Общая блокировка в чатах: {yes_no(stats['server_ban'])}\n"
@@ -991,7 +1117,7 @@ def format_user_statistics(stats: dict) -> str:
     )
 
 async def format_ban_information(user_id: int, chat_id: int) -> str:
-    full_name = await get_vk_name(user_id)
+    target = await user_mention(user_id)
     await sql.execute(
         "SELECT owner_id, in_pull FROM chats WHERE chat_id = ?",
         (chat_id,),
@@ -1014,7 +1140,7 @@ async def format_ban_information(user_id: int, chat_id: int) -> str:
         (owner_id, server_id, user_id),
     )
     global_count = int((await sql.fetchone())[0]) if server_id else 0
-    player_count = sum(1 for row in ban_rows if str(row[2]).lower() == "helper")
+    player_count = sum(1 for row in ban_rows if str(row[2]).lower() == "game")
     chat_count = len({row[0] for row in ban_rows})
 
     moderator_names = await get_vk_names(
@@ -1022,7 +1148,10 @@ async def format_ban_information(user_id: int, chat_id: int) -> str:
     )
     lines = []
     for number, row in enumerate(ban_rows, 1):
-        moderator = moderator_names.get(row[3], "Бот")
+        moderator = (
+            f"@id{row[3]} ({moderator_names.get(row[3], 'Удалённый профиль')})"
+            if isinstance(row[3], int) and row[3] > 0 else "Бот"
+        )
         chat_kind = str(row[2] or "chat").upper()
         lines.append(
             f"{number}. {row[1]} | {chat_kind} | {moderator} | "
@@ -1032,7 +1161,7 @@ async def format_ban_information(user_id: int, chat_id: int) -> str:
     global_status = "активна" if global_count else "отсутствует"
     player_status = "активна" if player_count else "отсутствует"
     return (
-        f"Информация о блокировках {full_name}\n\n"
+        f"Информация о блокировках {target}\n\n"
         f"Блокировка во всех беседах — {global_status} ({global_count})\n"
         f"Блокировка в беседах игроков — {player_status} ({player_count})\n\n"
         f"Количество бесед, в которых заблокирован пользователь: {chat_count}\n"

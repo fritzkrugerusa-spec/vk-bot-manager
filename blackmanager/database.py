@@ -267,7 +267,9 @@ class MySQLDatabase:
 
     async def _ensure_performance_indexes(self, cursor) -> None:
         indexes = (
+            ("chats", "idx_chats_chat_id", "chat_id"),
             ("chats", "idx_chats_owner_server_type", "owner_id, in_pull, chat_type"),
+            ("global_managers", "idx_global_managers_user", "user_id"),
             ("bans", "idx_bans_user_chat", "user_id, chat_id"),
             ("messages", "idx_messages_user_chat_date", "user_id, chat_id, date"),
             ("server_bans", "idx_server_bans_user_scope", "user_id, owner_id, server_id"),

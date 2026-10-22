@@ -24,10 +24,10 @@ async def render_welcome(text: str, invited_user: int, inviter: int) -> str:
     invited_name = await get_vk_name(invited_user)
     inviter_name = await get_vk_name(inviter)
     return (
-        text.replace('%u', f'@id{invited_user}')
-        .replace('%n', f'@id{invited_user} ({invited_name.split()[0]})')
-        .replace('%i', f'@id{inviter}')
-        .replace('%p', f'@id{inviter} ({inviter_name.split()[0]})')
+        text.replace('%u', f'@id{invited_user} ({invited_name})')
+        .replace('%n', f'@id{invited_user} ({invited_name})')
+        .replace('%i', f'@id{inviter} ({inviter_name})')
+        .replace('%p', f'@id{inviter} ({inviter_name})')
     )
 
 @bot.on.chat_message(rules.ChatActionRule("chat_kick_user"))
@@ -56,6 +56,12 @@ async def user_joined_link(message: Message) -> None:
         await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
         return True
     if not await check_chat(chat_id): return True
+    if await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
+        try:
+            await bot.api.messages.remove_chat_user(chat_id, user_id)
+        except Exception:
+            pass
+        return True
     checkban_str = await checkban(user_id, chat_id)
     if checkban_str:
         try: await bot.api.messages.remove_chat_user(chat_id, user_id)
@@ -82,6 +88,12 @@ async def user_joined(message: Message) -> None:
         await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
         return True
     if not await check_chat(chat_id): return True
+    if user_id == invited_user and await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
+        try:
+            await bot.api.messages.remove_chat_user(chat_id, invited_user)
+        except Exception:
+            pass
+        return True
     if user_id == invited_user:
         checkban_str = await checkban(invited_user, chat_id)
         if checkban_str:
@@ -125,10 +137,22 @@ async def user_joined(message: Message) -> None:
 
 @bot.on.raw_event(GroupEventType.MESSAGE_EVENT, dataclass=GroupTypes.MessageEvent)
 async def handlers(message: GroupTypes.MessageEvent):
-    payload = message.object.payload
+    payload = message.object.payload or {}
     command = str(payload.get("command")).lower()
     user_id = message.object.user_id
     chat_id = payload.get("chatId")
+
+    # These callbacks are available in private messages and do not require a chat.
+    if command == "bot_activity":
+        await edit_callback_message(message, bot_uptime_text(), private_menu_keyboard())
+        return True
+    if command == "server_info":
+        await edit_callback_message(
+            message,
+            f"Информация о сервере\n\n{settings.info_text}",
+            private_menu_keyboard(),
+        )
+        return True
     if command == "nicksminus":
         if await get_role(user_id, chat_id) < 1:
             await bot.api.messages.send_message_event_answer(
@@ -559,14 +583,4 @@ async def handlers(message: GroupTypes.MessageEvent):
         }
 
         user_role = await get_role(user_id, chat_id)
-
-        commands = []
-        for i in commands_levels.keys():
-            if i <= user_role:
-                for b in commands_levels[i]:
-                    commands.append(b)
-
-        level_commands = '\n'.join(commands)
-
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=f"Альтернативные команды\n\n{level_commands}",
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
+        await edit_callback_message(message, alternative_commands_text(user_role))
