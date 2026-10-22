@@ -67,8 +67,10 @@ async def on_chat_message(message: Message):
             except (IndexError, KeyError, TypeError, ValueError):
                 await message.reply('Не удалось определить владельца беседы. Проверьте права администратора у бота.', disable_mentions=1)
                 return True
-            if (not chat_exists and owner != user_id) or (chat_exists and await get_role(user_id, chat_id) < 5):
-                await message.reply('Синхронизацию может выполнить только владелец беседы!', disable_mentions=1)
+            if not await is_global_manager(user_id) and (
+                not chat_exists or await get_role(user_id, chat_id) < 6
+            ):
+                await message.reply('Синхронизацию может выполнить только Главный администратор или менеджер бота!', disable_mentions=1)
                 return True
             if not chat_exists:
                 await new_chat(chat_id, peer_id, owner)
@@ -76,7 +78,7 @@ async def on_chat_message(message: Message):
                 await ensure_chat_tables(chat_id)
             await set_chat_title(chat_id, chat_title)
             await sync_server_data(chat_id)
-            await message.reply('Синхронизация с базой данных прошла успешно!', disable_mentions=1)
+            await message.reply('Синхронизация выполнена успешно.', disable_mentions=1)
             return True
 
         if command in ['start', 'старт', 'активировать']:

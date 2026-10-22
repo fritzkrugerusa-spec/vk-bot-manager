@@ -27,7 +27,20 @@ CHAT_TYPES = {
     "leader": {"title": "лидеров организаций и их заместителей", "antiflood": 1, "silence": 0, "invite_kick": 1, "silence_role": 1},
     "game": {"title": "игроков", "antiflood": 1, "silence": 0, "invite_kick": 0, "silence_role": 1},
 }
+ROLE_NAMES = {
+    0: "Пользователь",
+    1: "Модератор",
+    2: "Следящий администратор",
+    3: "Заместитель куратора",
+    4: "Куратор",
+    5: "Зам. главного администратора",
+    6: "Главный администратор",
+}
 ALT_COMMANDS = {
+    0: [
+        "Команды пользователя:",
+        "/info", "/getid", "/stats",
+    ],
     1: [
         "\nКоманды модераторов:",
         "/setnick — snick, nick, addnick, ник, сетник, аддник",
@@ -54,32 +67,37 @@ ALT_COMMANDS = {
         "/alt — альт, альтернативные",
     ],
     2: [
-        "\nКоманды старших модераторов:",
+        "\nКоманды следящего администратора:",
         "/ban — бан, блокировка", "/unban — унбан, снятьбан",
         "/addmoder — moder", "/removerole — rrole, снятьроль",
         "/zov — зов, вызов", "/online — ozov, озов",
         "/onlinelist — olist, олист", "/banlist — bans, банлист, баны",
-        "/inactivelist — inactive, ilist", "/masskick — mkick, мкик",
+        "/inactivelist — inactive, ilist",
     ],
     3: [
-        "\nКоманды администраторов:",
-        "/quiet — silence, тишина", "/skick — скик, снят",
-        "/sban — сбан", "/sunban — сунбан, санбан",
-        "/addsenmoder — senmoder", "/rnickall — allrnick, arnick, mrnick",
-        "/sremovenick — srnick", "/ssetnick — ssnick, servernick",
-        "/szov — serverzov, сзов", "/srole — prole, pullrole",
+        "\nКоманды заместителя куратора:",
+        "/masskick — mkick, мкик", "/addspecadm — specadm",
+        "/quiet — silence, тишина", "/welcometext — welcome, wtext",
     ],
     4: [
-        "\nКоманды старших администраторов:",
-        "/addadmin — admin", "/pullinfo — pulli", "/banwords — bws, банворды",
-        "/filter", "/sremoverole — srrole",
+        "\nКоманды куратора:",
+        "/rnickall — allrnick, arnick, mrnick", "/ssetnick — ssnick, ссетник",
+        "/sremovenick — srnick", "/szov — serverzov, сзов",
+        "/skick — скик, снят", "/addzamkur — zamkur",
     ],
     5: [
-        "\nКоманды владельца беседы:",
-        "/antiflood — af", "/welcometext — welcome, wtext",
-        "/invite", "/leave", "/addsenadmin — senadm, senadmin, садмин",
+        "\nКоманды заместителя главного администратора:",
+        "/addkur — kur", "/pullinfo — pulli", "/banwords — bws, банворды",
+        "/filter", "/sremoverole — srrole", "/srole — prole, pullrole",
+        "/sunban — сунбан, санбан", "/sban — сбан",
+    ],
+    6: [
+        "\nКоманды главного администратора:",
+        "/antiflood — af", "/invite", "/leave",
+        "/addzamadmin — zamadmin, addzamadm, zadm",
         "/server — setpull, pull, сервер", "/type — тип (adm, leader, helper, game)",
         "/sync — s, синхронизация", "/editowner — owner, setowner",
+        "Только менеджер: /addgladmin — gladmin, addga, га; /news",
     ],
 }
 PROFILE_CACHE_TTL = 21600
@@ -213,19 +231,23 @@ async def get_role(user_id = int, chat_id = int):
     await sql.execute(
         "SELECT "
         "(SELECT MAX(level) FROM global_managers WHERE user_id = ?), "
-        "(SELECT MAX(owner_id) FROM chats WHERE chat_id = ?), "
         "(SELECT MAX(level) FROM permissions WHERE chat_id = ? AND user_id = ?)",
-        (user_id, chat_id, chat_id, user_id),
+        (user_id, chat_id, user_id),
     )
-    manager_level, owner_id, local_level = await sql.fetchone() or (None, None, None)
+    manager_level, local_level = await sql.fetchone() or (None, None)
     if manager_level == 2:
         level = 6
-    elif owner_id == user_id:
-        level = 5
     else:
         level = int(local_level or 0)
     _role_cache[cache_key] = (level, time.time())
     return level
+
+async def is_global_manager(user_id: int) -> bool:
+    await sql.execute(
+        "SELECT 1 FROM global_managers WHERE user_id = ? AND level = 2 LIMIT 1",
+        (user_id,),
+    )
+    return await sql.fetchone() is not None
 
 async def get_warns(user_id=int, chat_id=int):
     await sql.execute(f"SELECT count FROM warns_{chat_id} WHERE user_id = {user_id}")
@@ -332,7 +354,7 @@ async def user_mention(user_id: int) -> str:
     return f"@id{int(user_id)} ({await get_vk_name(int(user_id))})"
 
 def alternative_commands_text(role: int) -> str:
-    lines = ["Альтернативные команды"]
+    lines = [f"Список доступных команд — {ROLE_NAMES.get(int(role), ROLE_NAMES[0])}"]
     for level, commands in ALT_COMMANDS.items():
         if level <= int(role):
             lines.extend(commands)
@@ -341,15 +363,21 @@ def alternative_commands_text(role: int) -> str:
 def private_menu_keyboard() -> Keyboard:
     return (
         Keyboard(inline=True)
+        .add(Callback("Мой профиль", {"command": "private_profile"}), color=KeyboardButtonColor.PRIMARY)
+        .add(Callback("Мои беседы", {"command": "private_chats"}), color=KeyboardButtonColor.PRIMARY)
+        .row()
+        .add(Callback("Доступные команды", {"command": "private_commands"}), color=KeyboardButtonColor.PRIMARY)
+        .row()
         .add(
             Callback("Активность бота", {"command": "bot_activity"}),
             color=KeyboardButtonColor.POSITIVE,
         )
-        .row()
         .add(
             Callback("Информация о сервере", {"command": "server_info"}),
             color=KeyboardButtonColor.NEGATIVE,
         )
+        .row()
+        .add(Callback("Разработчик", {"command": "private_developer"}), color=KeyboardButtonColor.SECONDARY)
     )
 
 def bot_uptime_text() -> str:
@@ -373,6 +401,54 @@ def private_welcome_text() -> str:
         "Разработчик: @qq_joseph (qq_joseph)\n\n"
         "Выберите нужный раздел с помощью кнопок ниже."
     )
+
+async def private_profile_text(user_id: int) -> str:
+    await sql.execute(
+        "SELECT MAX(level), COUNT(DISTINCT chat_id) FROM permissions WHERE user_id = ?",
+        (user_id,),
+    )
+    level, chat_count = await sql.fetchone() or (0, 0)
+    if await is_global_manager(user_id):
+        level = 6
+    return (
+        f"Мой профиль\n\nПользователь: {await user_mention(user_id)}\n"
+        f"Высшая роль: {ROLE_NAMES.get(int(level or 0), ROLE_NAMES[0])}\n"
+        f"Бесед с назначенной ролью: {int(chat_count or 0)}"
+    )
+
+async def private_chats_text(user_id: int) -> str:
+    global_manager = await is_global_manager(user_id)
+    if global_manager:
+        await sql.execute(
+            "SELECT chat_id, chat_title, in_pull, 6 FROM chats "
+            "ORDER BY chat_title LIMIT 30"
+        )
+    else:
+        await sql.execute(
+            "SELECT DISTINCT c.chat_id, c.chat_title, c.in_pull, "
+            "COALESCE(p.level, 0) FROM chats c "
+            "LEFT JOIN permissions p ON p.chat_id = c.chat_id AND p.user_id = ? "
+            "WHERE p.user_id IS NOT NULL OR c.owner_id = ? "
+            "ORDER BY c.chat_title LIMIT 30",
+            (user_id, user_id),
+        )
+    rows = await sql.fetchall()
+    if not rows:
+        return "Мои беседы\n\nБеседы пока не найдены."
+    lines = ["Мои беседы", ""]
+    for number, row in enumerate(rows, 1):
+        level = 6 if global_manager else int(row[3] or 0)
+        server = f"сервер {row[2]}" if int(row[2] or 0) else "без сервера"
+        lines.append(f"{number}. {row[1]} — {ROLE_NAMES[level]} — {server}")
+    return "\n".join(lines)
+
+async def private_commands_text(user_id: int) -> str:
+    await sql.execute("SELECT MAX(level) FROM permissions WHERE user_id = ?", (user_id,))
+    row = await sql.fetchone()
+    level = int(row[0] or 0) if row else 0
+    if await is_global_manager(user_id):
+        level = 6
+    return alternative_commands_text(level)
 
 async def is_nick(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
@@ -525,23 +601,25 @@ async def warnlist(chat_id=int):
 async def staff(chat_id=int):
     await sql.execute(f"SELECT * FROM permissions_{chat_id}")
     fetch = await sql.fetchall()
-    moders = []
-    stmoders = []
-    admins = []
-    stadmins = []
-    if fetch == None: return False
-    for i in fetch:
-        level = i[1]
-        if level == 1: moders.append(f'@id{i[0]} ({await get_user_name(i[0], chat_id)})')
-        elif level == 2: stmoders.append(f'@id{i[0]} ({await get_user_name(i[0], chat_id)})')
-        elif level == 3: admins.append(f'@id{i[0]} ({await get_user_name(i[0], chat_id)})')
-        elif level == 4: stadmins.append(f'@id{i[0]} ({await get_user_name(i[0], chat_id)})')
+    await sql.execute("SELECT user_id FROM global_managers WHERE level = 2")
+    managers = [int(row[0]) for row in await sql.fetchall()]
+    names = await get_vk_names([row[0] for row in fetch] + managers)
+    grouped = {level: [] for level in range(1, 7)}
+    for user_id, level in fetch:
+        if int(level) in grouped:
+            grouped[int(level)].append(f'@id{user_id} ({names.get(user_id, "Удалённый профиль")})')
+    existing_chiefs = {int(row[0]) for row in fetch if int(row[1]) == 6}
+    for manager_id in managers:
+        if manager_id not in existing_chiefs:
+            grouped[6].append(f'@id{manager_id} ({names.get(manager_id, "Удалённый профиль")})')
 
     return {
-        'moders': moders,
-        'stmoders': stmoders,
-        'admins': admins,
-        'stadmins': stadmins
+        'moders': grouped[1],
+        'stmoders': grouped[2],
+        'admins': grouped[3],
+        'stadmins': grouped[4],
+        'deputy_chiefs': grouped[5],
+        'chiefs': grouped[6],
     }
 
 async def mute(user_id=int, chat_id=int, moder=int, reason=str, mute_time=int):
@@ -674,6 +752,36 @@ async def set_chat_title(chat_id: int, title: str):
     )
     await database.commit()
 
+async def auto_initialize_chat(
+    chat_id: int, peer_id: int, group_id: int
+) -> tuple[bool, int]:
+    """Register a chat and synchronize known global/server data after bot invite."""
+    conversation = await bot.api.messages.get_conversations_by_id(
+        peer_ids=peer_id,
+        extended=1,
+        fields="chat_settings",
+        group_id=group_id,
+    )
+    items = json.loads(conversation.json()).get("items", [])
+    settings_payload = items[0]["chat_settings"]
+    owner_id = int(settings_payload["owner_id"])
+    chat_title = settings_payload.get("title", "Беседа")
+    created = not await check_chat(chat_id)
+    if created:
+        await new_chat(chat_id, peer_id, owner_id)
+        # If the owner has exactly one existing server, the new chat can be
+        # linked and synchronized safely without guessing between servers.
+        await sql.execute(
+            "SELECT DISTINCT in_pull FROM chats WHERE owner_id = ? AND in_pull > 0",
+            (owner_id,),
+        )
+        server_ids = [int(row[0]) for row in await sql.fetchall()]
+        if len(server_ids) == 1:
+            await set_pull(chat_id, server_ids[0])
+    await set_chat_title(chat_id, chat_title)
+    result = await sync_server_data(chat_id)
+    return created, int(result["chats"])
+
 async def get_silence_min_role(chat_id: int) -> int:
     return int(CHAT_TYPES[await get_chat_type(chat_id)]["silence_role"])
 
@@ -753,17 +861,31 @@ async def unban(user_id=int, chat_id=int):
     await database.commit()
 
 async def roleG(user_id=int, chat_id=int, role=int):
-    await sql.execute(f"SElECT user_id FROM permissions_{chat_id} WHERE user_id = {user_id}")
-    fetch = await sql.fetchone()
-    if fetch == None:
-        if role == 0: await sql.execute(f"DELETE FROM permissions_{chat_id} WHERE user_id = {user_id}")
-        else: await sql.execute(f"INSERT INTO permissions_{chat_id} VALUES (?, ?)", (user_id, role))
-    else:
-        if role == 0: await sql.execute(f"DELETE FROM permissions_{chat_id} WHERE user_id = {user_id}")
-        else: await sql.execute(f"UPDATE permissions_{chat_id} SET level = ? WHERE user_id = ?", (role, user_id))
-
+    if int(role) < 0 or int(role) > 6:
+        raise ValueError("Invalid role level")
+    await sql.execute(
+        "SELECT owner_id, in_pull FROM chats WHERE chat_id = ?", (chat_id,)
+    )
+    scope = await sql.fetchone()
+    target_chats = [int(chat_id)]
+    if scope and int(scope[1] or 0) > 0:
+        await sql.execute(
+            "SELECT chat_id FROM chats WHERE owner_id = ? AND in_pull = ?",
+            (scope[0], scope[1]),
+        )
+        target_chats = [int(row[0]) for row in await sql.fetchall()] or target_chats
+    for target_chat in target_chats:
+        await sql.execute(
+            "DELETE FROM permissions WHERE chat_id = ? AND user_id = ?",
+            (target_chat, user_id),
+        )
+        if int(role) > 0:
+            await sql.execute(
+                "INSERT INTO permissions (chat_id, user_id, level) VALUES (?, ?, ?)",
+                (target_chat, user_id, role),
+            )
+        _role_cache.pop((int(user_id), target_chat), None)
     await database.commit()
-    _role_cache.pop((int(user_id), int(chat_id)), None)
 
 async def banlist(chat_id=int):
     await sql.execute(f"SELECT * FROM bans_{chat_id}")
@@ -1083,14 +1205,9 @@ async def user_statistics(user_id: int, chat_id: int) -> dict:
     server_ban_active = bool(server_id and block_row[2])
     player_chat_ban = bool(server_id and block_row[3])
 
-    roles = {
-        0: "Участник", 1: "Модератор", 2: "Старший модератор",
-        3: "Администратор", 4: "Старший администратор",
-        5: "Владелец", 6: "Менеджер бота",
-    }
     return {
         "user": f"@id{user_id} ({full_name})",
-        "role": roles.get(role, "Участник"),
+        "role": ROLE_NAMES.get(role, ROLE_NAMES[0]),
         "block_count": block_count,
         "server_ban": server_ban_active,
         "player_chat_ban": player_chat_ban,

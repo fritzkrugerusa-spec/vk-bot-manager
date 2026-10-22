@@ -3,10 +3,23 @@
 from .core import *  # noqa: F403
 
 BOT_ADDED_TEXT = (
-    "Бот добавлен в беседу, выдайте мне администратора, а затем введите /sync "
-    "для синхронизации c базой данных!\n"
-    "Также с помощью /type Вы можете выбрать тип беседы!"
+    "Бот добавлен в беседу.\n"
+    "Синхронизация выполнена автоматически.\n"
+    "Выдайте боту права администратора. Тип беседы: /type."
 )
+
+async def initialize_added_chat(message: Message) -> None:
+    try:
+        await auto_initialize_chat(
+            message.chat_id, message.peer_id, message.group_id
+        )
+        text = BOT_ADDED_TEXT
+    except Exception:
+        text = (
+            "Не удалось выполнить автоматическую синхронизацию. "
+            "Выдайте боту права администратора и повторите /sync."
+        )
+    await message.answer(text, disable_mentions=1)
 
 def _is_this_bot(message: Message, member_id: int | None) -> bool:
     return member_id is not None and member_id == -abs(message.group_id)
@@ -53,7 +66,7 @@ async def user_joined_link(message: Message) -> None:
     chat_id = message.chat_id
     member_id = getattr(message.action, "member_id", None)
     if _is_this_bot(message, member_id):
-        await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
+        await initialize_added_chat(message)
         return True
     if not await check_chat(chat_id): return True
     if await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
@@ -85,7 +98,7 @@ async def user_joined(message: Message) -> None:
     user_id = message.from_id
     chat_id = message.chat_id
     if _is_this_bot(message, invited_user):
-        await message.answer(BOT_ADDED_TEXT, disable_mentions=1)
+        await initialize_added_chat(message)
         return True
     if not await check_chat(chat_id): return True
     if user_id == invited_user and await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
@@ -150,6 +163,28 @@ async def handlers(message: GroupTypes.MessageEvent):
         await edit_callback_message(
             message,
             f"Информация о сервере\n\n{settings.info_text}",
+            private_menu_keyboard(),
+        )
+        return True
+    if command == "private_profile":
+        await edit_callback_message(
+            message, await private_profile_text(user_id), private_menu_keyboard()
+        )
+        return True
+    if command == "private_chats":
+        await edit_callback_message(
+            message, await private_chats_text(user_id), private_menu_keyboard()
+        )
+        return True
+    if command == "private_commands":
+        await edit_callback_message(
+            message, await private_commands_text(user_id), private_menu_keyboard()
+        )
+        return True
+    if command == "private_developer":
+        await edit_callback_message(
+            message,
+            "Разработчик BlackManager\n\n@qq_joseph (qq_joseph)",
             private_menu_keyboard(),
         )
         return True
@@ -510,77 +545,6 @@ async def handlers(message: GroupTypes.MessageEvent):
                 event_data=json.dumps({"type": "show_snackbar", "text": "Недостаточно прав!"})
             )
             return True
-
-        commands_levels = {
-            1: [
-                '\nКоманды модераторов:',
-                '/setnick — snick, nick, addnick, ник, сетник, аддник',
-                '/removenick —  removenick, clearnick, cnick, рник, удалитьник, снятьник',
-                '/getnick — gnick, гник, гетник',
-                '/getacc — acc, гетакк, аккаунт, account',
-                '/nlist — ники, всеники, nlist, nickslist, nicklist, nicks',
-                '/nonick — nonicks, nonicklist, nolist, nnlist, безников, ноникс',
-                '/kick — кик, исключить',
-                '/warn — пред, варн, pred, предупреждение',
-                '/unwarn — унварн, анварн, снятьпред, минуспред',
-                '/getwarn — gwarn, getwarns, гетварн, гварн',
-                '/warnhistory — historywarns, whistory, историяварнов, историяпредов',
-                '/warnlist — warns, wlist, варны, варнлист',
-                '/staff — стафф',
-                '/reg — registration, regdate, рег, регистрация, датарегистрации',
-                '/mute — мут, мьют, муте, addmute',
-                '/unmute — снятьмут, анмут, унмут, снятьмут',
-                '/alt — альт, альтернативные',
-                '/getmute -- gmute, гмут, гетмут, чекмут',
-                '/mutelist -- mutes, муты, мутлист',
-                '/clear -- чистка, очистить, очистка',
-                '/getban -- чекбан, гетбан, checkban',
-                '/delete -- удалить'
-            ],
-            2: [
-                '\nКоманды старших модераторов:',
-                '/ban — бан, блокировка',
-                '/unban -- унбан, снятьбан',
-                '/addmoder -- moder',
-                '/removerole -- rrole, снятьроль',
-                '/zov - зов, вызов',
-                '/online - ozov, озов',
-                '/onlinelist - olist, олист',
-                '/banlist - bans, банлист, баны',
-                '/inactive - ilist, inactive',
-                '/masskick - mkick'
-            ],
-            3: [
-                '\nКоманды администраторов:',
-                '/quiet -- silence, тишина',
-                '/skick -- скик, снят',
-                '/sban -- сбан',
-                '/sunban — сунбан, санбан',
-                '/addsenmoder — senmoder',
-                '/rnickall -- allrnick, arnick, mrnick',
-                '/sremovenick -- srnick',
-                '/szov -- serverzov, сзов',
-                '/srole -- prole, pullrole'
-            ],
-            4: [
-                '\nКоманды старших администраторов:',
-                '/addadmin -- admin',
-                '/pullinfo -- pulli',
-                '/banwords -- bws',
-                '/filter -- none',
-                '/sremoverole -- srrole'
-            ],
-            5: [
-                '\nСписок команд владельца беседы',
-                '/antiflood -- af',
-                '/welcometext -- welcome, wtext',
-                '/invite -- none',
-                '/leave -- none',
-                '/addsenadmin -- senadm, addsenadm, senadmin',
-                '/setpull -- pull',
-                '/setowner -- owner'
-            ]
-        }
 
         user_role = await get_role(user_id, chat_id)
         await edit_callback_message(message, alternative_commands_text(user_role))
