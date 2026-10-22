@@ -48,7 +48,7 @@ async def on_chat_message(message: Message):
                     if i in message.text.lower() and await get_role(user_id, chat_id) < 1:
                         await mute(user_id, chat_id, 'Бот', 'Написание запрещенных слов', 30)
                         keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
-                        await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за написание запрещенного слова!')
+                        await message.reply(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) получил(-а) мут на 30 минут за написание запрещенного слова!')
                         try:
                             await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                         except:
@@ -154,7 +154,7 @@ async def on_chat_message(message: Message):
                     if i in message.text.lower() and await get_role(user_id, chat_id) < 1:
                         await mute(user_id, chat_id, 'Бот', 'Написание запрещенных слов', 30)
                         keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
-                        await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за написание запрещенного слова!', disable_mentions=1, keyboard=keyboard)
+                        await message.reply(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) получил(-а) мут на 30 минут за написание запрещенного слова!', disable_mentions=1, keyboard=keyboard)
                         try:
                             await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                         except:
@@ -163,7 +163,7 @@ async def on_chat_message(message: Message):
             await new_message(user_id, message.message_id, message.conversation_message_id, chat_id)
             if await get_antiflood(chat_id) and await get_spam(user_id, chat_id) and await get_role(user_id, chat_id) < 1:
                 keyboard = Keyboard(inline=True).add(Callback('Снять мут', {'command': 'unmute', 'chatId': chat_id, 'user': user_id}), color=KeyboardButtonColor.POSITIVE)
-                await message.reply(f'@id{user_id} (Пользователь) получил(-а) мут на 30 минут за спам!', disable_mentions=1, keyboard=keyboard)
+                await message.reply(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) получил(-а) мут на 30 минут за спам!', disable_mentions=1, keyboard=keyboard)
                 await mute(user_id, chat_id, 'Bot', 'Спам', 30)
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)

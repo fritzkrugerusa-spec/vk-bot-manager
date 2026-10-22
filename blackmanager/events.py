@@ -4,12 +4,21 @@ from .core import *  # noqa: F403
 
 BOT_ADDED_TEXT = (
     "Бот добавлен в беседу, выдайте мне администратора, а затем введите /sync "
-    "для синхронизации c базой данных!\n\n"
+    "для синхронизации c базой данных!\n"
     "Также с помощью /type Вы можете выбрать тип беседы!"
 )
 
 def _is_this_bot(message: Message, member_id: int | None) -> bool:
     return member_id is not None and member_id == -abs(message.group_id)
+
+async def edit_callback_message(message: GroupTypes.MessageEvent, text: str, keyboard=None):
+    """Update the message containing a callback button instead of posting a new one."""
+    await bot.api.messages.edit(
+        peer_id=message.object.peer_id,
+        conversation_message_id=message.object.conversation_message_id,
+        message=text,
+        keyboard=keyboard,
+    )
 
 @bot.on.chat_message(rules.ChatActionRule("chat_kick_user"))
 async def user_leave(message: Message) -> None:
@@ -20,13 +29,13 @@ async def user_leave(message: Message) -> None:
     if await leave_kick(chat_id):
         try: await bot.api.messages.remove_chat_user(chat_id, user_id)
         except: pass
-        await message.answer(f"@id{user_id} (Пользователь) вышел(-а) из беседы", disable_mentions=1)
+        await message.answer(f"@id{user_id} ({await get_user_name(user_id, chat_id)}) вышел(-а) из беседы", disable_mentions=1)
     else:
         keyboard = (
             Keyboard(inline=True)
             .add(Callback("Исключить", {"command": "kick", "user": user_id, "chatId": chat_id}), color=KeyboardButtonColor.NEGATIVE)
         )
-        await message.answer(f"@id{user_id} (Пользователь) вышел(-а) из беседы", disable_mentions=1, keyboard=keyboard)
+        await message.answer(f"@id{user_id} ({await get_user_name(user_id, chat_id)}) вышел(-а) из беседы", disable_mentions=1, keyboard=keyboard)
 
 @bot.on.chat_message(rules.ChatActionRule("chat_invite_user_by_link"))
 async def user_joined_link(message: Message) -> None:
@@ -41,12 +50,13 @@ async def user_joined_link(message: Message) -> None:
     if checkban_str:
         try: await bot.api.messages.remove_chat_user(chat_id, user_id)
         except: pass
-        info = await bot.api.users.get(user_id)
+        user_name = await get_user_name(user_id, chat_id)
+        moder_name = await get_user_name(checkban_str['moder'], chat_id)
         keyboard = (
             Keyboard(inline=True)
             .add(Callback("Снять бан", {"command": "unban", "user": user_id, "chatId": chat_id}),color=KeyboardButtonColor.POSITIVE)
         )
-        await message.answer(f"@id{user_id} ({info[0].first_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} (Модератор) | {checkban_str['reason']} | {checkban_str['date']}",disable_mentions=1, keyboard=keyboard)
+        await message.answer(f"@id{user_id} ({user_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} ({moder_name}) | {checkban_str['reason']} | {checkban_str['date']}",disable_mentions=1, keyboard=keyboard)
         return True
 
     welcome = await get_welcome(chat_id)
@@ -73,17 +83,19 @@ async def user_joined(message: Message) -> None:
         if checkban_str:
             try:await bot.api.messages.remove_chat_user(chat_id, invited_user)
             except:pass
-            info = await bot.api.users.get(invited_user)
+            invited_name = await get_user_name(invited_user, chat_id)
+            moder_name = await get_user_name(checkban_str['moder'], chat_id)
             keyboard = (
                 Keyboard(inline=True)
                 .add(Callback("Снять бан", {"command": "unban", "user": invited_user, "chatId": chat_id}),color=KeyboardButtonColor.POSITIVE)
             )
-            await message.answer(f"@id{invited_user} ({info[0].first_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} (Модератор) | {checkban_str['reason']} | {checkban_str['date']}",disable_mentions=1, keyboard=keyboard)
+            await message.answer(f"@id{invited_user} ({invited_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} ({moder_name}) | {checkban_str['reason']} | {checkban_str['date']}",disable_mentions=1, keyboard=keyboard)
             return True
 
         welcome = await get_welcome(chat_id)
         if welcome:
-            info = await bot.api.users.get(invited_user)
+            invited_name = await get_user_name(invited_user, chat_id)
+            moder_name = await get_user_name(checkban_str['moder'], chat_id)
             welcome = welcome.replace('%u', f'@id{invited_user}')
             welcome = welcome.replace('%n', f'@id{invited_user} ({info[0].first_name})')
             welcome = welcome.replace('%i', f'@id{user_id}')
@@ -106,7 +118,7 @@ async def user_joined(message: Message) -> None:
                 .add(Callback("Снять бан", {"command": "unban", "user": invited_user, "chatId": chat_id}),
                      color=KeyboardButtonColor.POSITIVE)
             )
-            await message.answer(f"@id{invited_user} ({info[0].first_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} (Модератор) | {checkban_str['reason']} | {checkban_str['date']}", disable_mentions=1, keyboard=keyboard)
+            await message.answer(f"@id{invited_user} ({invited_name}) заблокирован(-а) в этой беседе!\n\nИнформация о блокировке:\n@id{checkban_str['moder']} ({moder_name}) | {checkban_str['reason']} | {checkban_str['date']}", disable_mentions=1, keyboard=keyboard)
             return True
 
         welcome = await get_welcome(chat_id)
@@ -152,9 +164,8 @@ async def handlers(message: GroupTypes.MessageEvent):
             .add(Callback("⏩", {"command": "nicksPlus", "page": page - 1, "chatId": chat_id}),
                  color=KeyboardButtonColor.POSITIVE)
         )
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
         nicks_str = '\n'.join(await nlist(chat_id, page-1))
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"Пользователи с ником [{page-1} страница]:\n{nicks_str}\n\nПользователи без ников: «/nonick»", disable_mentions=1, random_id=0, keyboard=keyboard)
+        await edit_callback_message(message, f"Пользователи с ником [{page-1} страница]:\n{nicks_str}\n\nПользователи без ников: «/nonick»", keyboard)
 
     if command == "nicksplus":
         if await get_role(user_id, chat_id) < 1:
@@ -186,9 +197,8 @@ async def handlers(message: GroupTypes.MessageEvent):
             .add(Callback("⏩", {"command": "nicksPlus", "page": page+1, "chatId": chat_id}),
                  color=KeyboardButtonColor.POSITIVE)
         )
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
         nicks_str = '\n'.join(nicks)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id,message=f"Пользователи с ником [{page + 1} страница]:\n{nicks_str}\n\nПользователи без ников: «/nonick»",disable_mentions=1, random_id=0, keyboard=keyboard)
+        await edit_callback_message(message, f"Пользователи с ником [{page + 1} страница]:\n{nicks_str}\n\nПользователи без ников: «/nonick»", keyboard)
 
     if command == "nonicks":
         if await get_role(user_id, chat_id) < 1:
@@ -213,8 +223,7 @@ async def handlers(message: GroupTypes.MessageEvent):
                  color=KeyboardButtonColor.POSITIVE)
         )
 
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
-        await bot.api.messages.send(peer_id=2000000000+chat_id, message=f"Пользователи без ников [1]:\n{nonick_list}\n\nПользователи с никами: «/nlist»", disable_mentions=1, random_id=0 ,keyboard=keyboard)
+        await edit_callback_message(message, f"Пользователи без ников [1]:\n{nonick_list}\n\nПользователи с никами: «/nlist»", keyboard)
 
     if command == "nicks":
         if await get_role(user_id, chat_id) < 1:
@@ -239,9 +248,7 @@ async def handlers(message: GroupTypes.MessageEvent):
                  color=KeyboardButtonColor.POSITIVE)
         )
 
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
-        await bot.api.messages.send(peer_id=2000000000+chat_id, message=f"Пользователи с ником [1 страница]:\n{nick_list}\n\nПользователи без ников: «/nonick»",
-                            disable_mentions=1, keyboard=keyboard, random_id=0)
+        await edit_callback_message(message, f"Пользователи с ником [1 страница]:\n{nick_list}\n\nПользователи без ников: «/nonick»", keyboard)
 
     if command == "nonickminus":
         if await get_role(user_id, chat_id) < 1:
@@ -277,8 +284,7 @@ async def handlers(message: GroupTypes.MessageEvent):
                  color=KeyboardButtonColor.POSITIVE)
         )
 
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"Пользователи без ников [{target_page}]:\n{nonick_list}\n\nПользователи с никами: «/nlist»", disable_mentions=1, random_id=0, keyboard=keyboard)
+        await edit_callback_message(message, f"Пользователи без ников [{target_page}]:\n{nonick_list}\n\nПользователи с никами: «/nlist»", keyboard)
 
     if command == "nonickplus":
         if await get_role(user_id, chat_id) < 1:
@@ -310,10 +316,7 @@ async def handlers(message: GroupTypes.MessageEvent):
             .add(Callback("⏩", {"command": "nonickPlus", "page": target_page, "chatId": chat_id}),
                  color=KeyboardButtonColor.POSITIVE)
         )
-        await delete_message(message.group_id, message.object.peer_id, message.object.conversation_message_id)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id,
-                                    message=f"Пользователи без ников [{target_page}]:\n{nonicks_str}\n\nПользователи с никами: «/nlist»",
-                                    disable_mentions=1, random_id=0, keyboard=keyboard)
+        await edit_callback_message(message, f"Пользователи без ников [{target_page}]:\n{nonicks_str}\n\nПользователи с никами: «/nlist»", keyboard)
 
     if command == "clear":
         if await get_role(user_id, chat_id) < 1:
@@ -327,10 +330,7 @@ async def handlers(message: GroupTypes.MessageEvent):
 
         user = payload.get("user")
         await clear(user, chat_id, message.group_id, 2000000000+chat_id)
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000+chat_id, conversation_message_ids=message.object.conversation_message_id, group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x, conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}) очистил(-а) сообщения", disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"@id{user_id} ({await get_user_name(user_id, chat_id)}) очистил(-а) сообщения @id{user} ({await get_user_name(user, chat_id)})")
 
     if command == "unwarn":
         if await get_role(user_id, chat_id) < 1:
@@ -353,10 +353,7 @@ async def handlers(message: GroupTypes.MessageEvent):
             return True
 
         await unwarn(chat_id, user)
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,conversation_message_ids=message.object.conversation_message_id,group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x, conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}) снял(-а) предупреждение @id{user} ({await get_user_name(user, chat_id)})", disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"@id{user_id} ({await get_user_name(user_id, chat_id)}) снял(-а) предупреждение @id{user} ({await get_user_name(user, chat_id)})")
 
     if command == 'stats':
         if await get_role(user_id, chat_id) < 1:
@@ -370,7 +367,7 @@ async def handlers(message: GroupTypes.MessageEvent):
 
         user = payload.get("user")
         reg_data = await get_registration_date(user)
-        info = await bot.api.users.get(user)
+        full_name = await get_vk_name(user)
         role = await get_role(user, chat_id)
         warns = await get_warns(user, chat_id)
         if await is_nick(user, chat_id):
@@ -382,12 +379,7 @@ async def handlers(message: GroupTypes.MessageEvent):
         roles = {0: "Пользователь", 1: "Модератор", 2: "Старший Модератор", 3: "Администратор",
                  4: "Старший Администратор", 5: "Владелец беседы", 6: "Менеджер бота"}
 
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}), статистика @id{user} (пользователя):\nИмя и фамилия: {info[0].first_name} {info[0].last_name}\nДата регистрации: {reg_data}\nНик: {nick}\nРоль: {roles.get(role)}\nВсего предупреждений: {warns}/3\nВсего сообщений: {messages['count']}\nПоследнее сообщение: {messages['last']}", disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"Статистика @id{user} ({full_name}):\nИмя и фамилия: {full_name}\nДата регистрации: {reg_data}\nНик: {nick}\nРоль: {roles.get(role)}\nВсего предупреждений: {warns}/3\nВсего сообщений: {messages['count']}\nПоследнее сообщение: {messages['last']}")
 
     if command == "activewarns":
         if await get_role(user_id, chat_id) < 1:
@@ -403,7 +395,7 @@ async def handlers(message: GroupTypes.MessageEvent):
         warns = await gwarn(user, chat_id)
         string_info = str
         if not warns: string_info = "Активных предупреждений нет!"
-        else: string_info = f"@id{warns['moder']} (Модератор) | {warns['reason']} | {warns['count']}/3 | {warns['time']}"
+        else: string_info = f"@id{warns['moder']} ({await get_user_name(warns['moder'], chat_id)}) | {warns['reason']} | {warns['count']}/3 | {warns['time']}"
 
         keyboard = (
             Keyboard(inline=True)
@@ -411,13 +403,7 @@ async def handlers(message: GroupTypes.MessageEvent):
                  color=KeyboardButtonColor.PRIMARY)
         )
 
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}), информация о активных предупреждениях @id{user} (пользователя):\n{string_info}", disable_mentions=1, keyboard=keyboard, random_id=0)
+        await edit_callback_message(message, f"Активные предупреждения @id{user} ({await get_user_name(user, chat_id)}):\n{string_info}", keyboard)
 
     if command == "warnhistory":
         if await get_role(user_id, chat_id) < 1:
@@ -435,13 +421,7 @@ async def handlers(message: GroupTypes.MessageEvent):
         if not warnhistory_mass:wh_string = "Предупреждений не было!"
         else:wh_string = '\n'.join(warnhistory_mass)
 
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id, message=f"Информация о всех предупреждениях @id{user} ({await get_user_name(user, chat_id)})\nКоличество предупреждений пользователя: {await get_warns(user, chat_id)}\n\nИнформация о последних 10 предупреждений пользователя:\n{wh_string}",disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"Информация о всех предупреждениях @id{user} ({await get_user_name(user, chat_id)})\nКоличество предупреждений: {await get_warns(user, chat_id)}\n\nПоследние предупреждения:\n{wh_string}")
 
     if command == "unmute":
         if await get_role(user_id, chat_id) < 1:
@@ -465,15 +445,7 @@ async def handlers(message: GroupTypes.MessageEvent):
             return True
 
         await unmute(user, chat_id)
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id,
-                                    message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}) размутил(-а) @id{user} ({await get_user_name(user, chat_id)})",
-                                    disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"@id{user_id} ({await get_user_name(user_id, chat_id)}) размутил(-а) @id{user} ({await get_user_name(user, chat_id)})")
 
     if command == "unban":
         if await get_role(user_id, chat_id) < 2:
@@ -497,15 +469,7 @@ async def handlers(message: GroupTypes.MessageEvent):
             return True
 
         await unban(user, chat_id)
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id,
-                                    message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}) разблокировал(-а) @id{user} ({await get_user_name(user, chat_id)})",
-                                    disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"@id{user_id} ({await get_user_name(user_id, chat_id)}) разблокировал(-а) @id{user} ({await get_user_name(user, chat_id)})")
 
     if command == "kick":
         if await get_role(user_id, chat_id) < 1:
@@ -531,15 +495,7 @@ async def handlers(message: GroupTypes.MessageEvent):
         try: await bot.api.messages.remove_chat_user(chat_id, user)
         except: pass
 
-        x = await bot.api.messages.get_by_conversation_message_id(peer_id=2000000000 + chat_id,
-                                                                  conversation_message_ids=message.object.conversation_message_id,
-                                                                  group_id=message.group_id)
-        x = json.loads(x.json())['items'][0]['text']
-        await bot.api.messages.edit(peer_id=2000000000 + chat_id, message=x,
-                                    conversation_message_id=message.object.conversation_message_id, keyboard=None)
-        await bot.api.messages.send(peer_id=2000000000 + chat_id,
-                                    message=f"@id{user_id} ({await get_user_name(user_id, chat_id)}) кикнул(-а) @id{user} ({await get_user_name(user, chat_id)})",
-                                    disable_mentions=1, random_id=0)
+        await edit_callback_message(message, f"@id{user_id} ({await get_user_name(user_id, chat_id)}) кикнул(-а) @id{user} ({await get_user_name(user, chat_id)})")
 
     if command == "alt":
         if await get_role(user_id, chat_id) < 1:

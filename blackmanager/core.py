@@ -169,16 +169,23 @@ async def get_warns(user_id=int, chat_id=int):
     if fetch == None: return 0
     else: return fetch[0]
 
+async def get_vk_name(user_id: int) -> str:
+    if user_id < 0:
+        return "Бот"
+    try:
+        info = await bot.api.users.get(user_id)
+        if info:
+            return f"{info[0].first_name} {info[0].last_name}".strip()
+    except Exception:
+        pass
+    return f"ID {user_id}"
+
 async def get_user_name(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
     if not fetch == None:
         return fetch[0]
-    else:
-        try:
-            info = await bot.api.users.get(user_id)
-            return f"{info[0].first_name} {info[0].last_name}"
-        except: return 'Пользователь'
+    return await get_vk_name(user_id)
 
 async def is_nick(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
@@ -226,8 +233,8 @@ async def nlist(chat_id=int, page=int):
     for i in fetch:
         gi = gi + 1
         if page*max_nicks >= gi and page*max_nicks-max_nicks < gi:
-            info = await bot.api.users.get(i[0])
-            nicks.append(f'{gi}) @id{i[0]} ({info[0].first_name} {info[0].last_name}) - {i[1]}')
+            full_name = await get_vk_name(i[0])
+            nicks.append(f'{gi}) @id{i[0]} ({full_name}) — {i[1]}')
     return nicks
 
 async def nonick(chat_id=int, page=int):
@@ -300,7 +307,8 @@ async def warnhistory(user_id=int, chat_id=int):
     else:
         for i in fetch:
             gi = gi + 1
-            warnhistory_mass.append(f"{gi}) @id{i[2]} (Модератор) | {i[3]} | {i[5]}")
+            moder_name = await get_user_name(i[2], chat_id)
+            warnhistory_mass.append(f"{gi}) @id{i[2]} ({moder_name}) | {i[3]} | {i[5]}")
 
     return warnhistory_mass
 
@@ -313,7 +321,9 @@ async def warnlist(chat_id=int):
     gi = 0
     for i in fetch:
         gi = gi + 1
-        warns.append(f"{gi}) @id{i[0]} (Пользователь) | {i[3]} | @id{i[2]} (Модератор) | {i[1]}/3 | {i[5]}")
+        user_name = await get_user_name(i[0], chat_id)
+        moder_name = await get_user_name(i[2], chat_id)
+        warns.append(f"{gi}) @id{i[0]} ({user_name}) | {i[3]} | @id{i[2]} ({moder_name}) | {i[1]}/3 | {i[5]}")
 
     return warns
 
@@ -376,8 +386,12 @@ async def mutelist(chat_id=int):
                 mute_time = str(do_time).split('.')[0]
                 try:
                     int(i[1])
-                    mutes.append(f"@id{i[0]} (Пользователь) | {i[2]} | @id{i[1]} (модератор) | До: {mute_time}")
-                except: mutes.append(f"@id{i[0]} (Пользователь) | {i[2]} | Бот | До: {mute_time}")
+                    user_name = await get_user_name(i[0], chat_id)
+                    moder_name = await get_user_name(int(i[1]), chat_id)
+                    mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | До: {mute_time}")
+                except (TypeError, ValueError):
+                    user_name = await get_user_name(i[0], chat_id)
+                    mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | Бот | До: {mute_time}")
 
     return mutes
 
@@ -511,7 +525,9 @@ async def banlist(chat_id=int):
     fetch = await sql.fetchall()
     banlist = []
     for i in fetch:
-        banlist.append(f"@id{i[0]} (Пользователь) | {i[2]} | @id{i[1]} (Модератор) | {i[4]}")
+        user_name = await get_user_name(i[0], chat_id)
+        moder_name = await get_user_name(i[1], chat_id)
+        banlist.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | {i[4]}")
 
     return banlist
 
