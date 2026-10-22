@@ -53,7 +53,11 @@ async def on_private_message(message: Message):
     elif text in {"информация о сервере", "сервер", "/info"}:
         response = f"Информация о сервере\n\n{settings.info_text}"
     elif text in {"разработчик", "/developer"}:
-        response = "Разработчик BlackManager\n\n@qq_joseph (qq_joseph)"
+        response =         "TAHSHKENT HELPER — бот для управления и модерации бесед ВКонтакте.\n\n"
+        "Он помогает управлять ролями, предупреждениями, блокировками, "
+        "никами, антифлудом и связанными беседами сервера.\n\n"
+        "Разработчик: @qq_joseph (qq_joseph)\n\n"
+        "Выберите нужный раздел с помощью кнопок ниже."
     else:
         response = "Откройте меню бота кнопкой «Начать» или отправьте слово «Начать»."
 

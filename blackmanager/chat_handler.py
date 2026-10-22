@@ -25,10 +25,89 @@ async def on_chat_message(message: Message):
         command = ' '
 
     if command_identifier in bot_identifiers:
+        if command not in ['start', 'старт', 'активировать'] and not await check_chat(chat_id):
+            return True
         if not await ensure_bot_chat_access(chat_id, message.peer_id):
             await message.reply('Бот не будет работать без звезды в беседе!', disable_mentions=1)
             return True
-        if await check_chat(chat_id):
+
+        if command in ['start', 'старт', 'активировать']:
+            if await check_chat(chat_id):
+                server_id, is_synced = await get_chat_activation_state(chat_id)
+                if not server_id:
+                    await message.reply(
+                        'Бот уже активирован.\n'
+                        'Выберите тип беседы и выполните /server <ID>.',
+                        disable_mentions=1,
+                        keyboard=chat_type_keyboard(chat_id),
+                    )
+                elif not is_synced:
+                    await message.reply(
+                        'Бот уже активирован. Завершите настройку командой /sync.',
+                        disable_mentions=1,
+                        keyboard=sync_chat_keyboard(chat_id),
+                    )
+                else:
+                    await message.reply('Бот уже активирован.', disable_mentions=1)
+                return True
+            try:
+                conversation = await bot.api.messages.get_conversations_by_id(
+                    peer_ids=peer_id,
+                    extended=1,
+                    fields='chat_settings',
+                    group_id=message.group_id,
+                )
+                items = json.loads(conversation.json()).get('items', [])
+                owner = int(items[0]['chat_settings']['owner_id'])
+                chat_title = items[0]['chat_settings'].get('title', 'Беседа')
+            except (IndexError, KeyError, TypeError, ValueError):
+                await message.reply(
+                    'Не удалось получить настройки беседы. Выдайте боту права администратора.',
+                    disable_mentions=1,
+                )
+                return True
+            if owner != user_id and not await is_global_manager(user_id):
+                await message.reply(
+                    'Активировать бота может только создатель беседы или менеджер бота.',
+                    disable_mentions=1,
+                )
+                return True
+            await new_chat(chat_id, peer_id, owner)
+            await set_chat_title(chat_id, chat_title)
+            await message.reply(
+                'Бот успешно активирован.\n'
+                'Выберите тип беседы и привяжите её командой /server <ID>.\n'
+                'После привязки выполните /sync.',
+                disable_mentions=1,
+                keyboard=chat_type_keyboard(chat_id),
+            )
+            return True
+
+        if not await check_chat(chat_id):
+            return True
+
+        server_id, is_synced = await get_chat_activation_state(chat_id)
+        setup_commands = {
+            'server', 'setpull', 'pull', 'сервер',
+            'type', 'тип',
+            'sync', 's', 'синхронизация', 'синхронизировать',
+        }
+        if (server_id == 0 or not is_synced) and command not in setup_commands:
+            return True
+
+        if command in ['sync', 's', 'синхронизация', 'синхронизировать']:
+            if not await can_manage_chat_setup(user_id, chat_id):
+                await message.reply('Недостаточно прав!', disable_mentions=1)
+                return True
+            if server_id == 0:
+                await message.reply('Сначала привяжите беседу: /server <ID>.', disable_mentions=1)
+                return True
+            await sync_server_data(chat_id)
+            await mark_chat_synced(chat_id, True)
+            await message.reply('Синхронизация выполнена успешно.', disable_mentions=1)
+            return True
+
+        if is_synced:
             if await get_mute(user_id, chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
@@ -52,56 +131,6 @@ async def on_chat_message(message: Message):
                         except:
                             pass
                         return True
-        if command in ['sync', 's', 'синхронизация', 'синхронизировать']:
-            chat_exists = await check_chat(chat_id)
-            try:
-                conversation = await bot.api.messages.get_conversations_by_id(
-                    peer_ids=peer_id,
-                    extended=1,
-                    fields='chat_settings',
-                    group_id=message.group_id,
-                )
-                items = json.loads(conversation.json()).get('items', [])
-                owner = int(items[0]['chat_settings']['owner_id'])
-                chat_title = items[0]['chat_settings'].get('title', 'Беседа')
-            except (IndexError, KeyError, TypeError, ValueError):
-                await message.reply('Не удалось определить владельца беседы. Проверьте права администратора у бота.', disable_mentions=1)
-                return True
-            if not await is_global_manager(user_id) and (
-                not chat_exists or await get_role(user_id, chat_id) < 6
-            ):
-                await message.reply('Синхронизацию может выполнить только Главный администратор или менеджер бота!', disable_mentions=1)
-                return True
-            if not chat_exists:
-                await new_chat(chat_id, peer_id, owner)
-            else:
-                await ensure_chat_tables(chat_id)
-            await set_chat_title(chat_id, chat_title)
-            await sync_server_data(chat_id)
-            await message.reply('Синхронизация выполнена успешно.', disable_mentions=1)
-            return True
-
-        if command in ['start', 'старт', 'активировать']:
-            if await check_chat(chat_id):
-                await message.reply('Бот уже активирован!', disable_mentions=1)
-                return True
-            try:
-                x = await bot.api.messages.get_conversations_by_id(peer_ids=peer_id, extended=1, fields='chat_settings', group_id=message.group_id)
-                x = json.loads(x.json())
-                for i in x['items']:
-                    owner = int(i['chat_settings']['owner_id'])
-                    chat_title = i['chat_settings'].get('title', 'Беседа')
-                if not owner == user_id:
-                    await message.reply('Включить бота может только создатель беседы!', disable_mentions=1)
-                    return True
-                await new_chat(chat_id, peer_id, user_id)
-                await set_chat_title(chat_id, chat_title)
-                await message.reply('Бот успешно запущен!\nДля того, чтобы начать пользоваться им, напишите /help!', disable_mentions=1)
-            except Exception:
-                await message.reply('Вы не выдали звезду боту!', disable_mentions=1)
-                return True
-        if not await check_chat(chat_id):
-            return True
         if command in ['id', 'ид', 'getid', 'гетид', 'получитьид', 'giveid']:
             user = int
             if message.reply_message:
@@ -143,6 +172,8 @@ async def on_chat_message(message: Message):
         if user_id < 1:
             return True
         if await check_chat(chat_id):
+            if not await is_chat_ready(chat_id):
+                return True
             if await get_mute(user_id, chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)

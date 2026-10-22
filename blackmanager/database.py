@@ -169,6 +169,7 @@ class MySQLDatabase:
                 `filter` BIGINT,
                 antiflood BIGINT,
                 silence BIGINT,
+                is_synced BIGINT NOT NULL DEFAULT 0,
                 chat_type VARCHAR(16) NOT NULL DEFAULT 'helper',
                 chat_title VARCHAR(255) NOT NULL DEFAULT 'Беседа'
             ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
@@ -255,6 +256,13 @@ class MySQLDatabase:
                     await cursor.execute(
                         "ALTER TABLE chats ADD COLUMN chat_type VARCHAR(16) "
                         "NOT NULL DEFAULT 'helper'"
+                    )
+                await cursor.execute("SHOW COLUMNS FROM chats LIKE 'is_synced'")
+                if await cursor.fetchone() is None:
+                    # Existing installations were already active before this
+                    # staged activation flow was introduced.
+                    await cursor.execute(
+                        "ALTER TABLE chats ADD COLUMN is_synced BIGINT NOT NULL DEFAULT 1"
                     )
                 await cursor.execute("SHOW COLUMNS FROM chats LIKE 'chat_title'")
                 if await cursor.fetchone() is None:

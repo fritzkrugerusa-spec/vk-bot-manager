@@ -3,26 +3,14 @@
 from .core import *  # noqa: F403
 
 BOT_ADDED_TEXT = (
-    "Бот добавлен в беседу.\n"
-    "Синхронизация выполнена автоматически.\n"
-    "Выдайте боту права администратора. Тип беседы: /type."
+    "Бот успешно добавлен в беседу.\n"
+    "Выдайте боту права администратора и выполните /start.\n\n"
+    "После активации выберите тип беседы командой /type."
 )
 
-async def initialize_added_chat(message: Message) -> None:
-    try:
-        await auto_initialize_chat(
-            message.chat_id, message.peer_id, message.group_id
-        )
-        text = BOT_ADDED_TEXT
-    except Exception:
-        text = (
-            "Не удалось выполнить автоматическую синхронизацию. "
-            "Выдайте боту права администратора и повторите /sync."
-        )
-    await message.answer(text, disable_mentions=1)
-
 def _is_this_bot(message: Message, member_id: int | None) -> bool:
-    return member_id is not None and member_id == -abs(message.group_id)
+    bot_id = -abs(message.group_id)
+    return member_id == bot_id or message.from_id == bot_id
 
 async def edit_callback_message(message: GroupTypes.MessageEvent, text: str, keyboard=None):
     """Update the message containing a callback button instead of posting a new one."""
@@ -48,6 +36,7 @@ async def user_leave(message: Message) -> None:
     user_id = message.from_id
     chat_id = message.chat_id
     if not await check_chat(chat_id): return True
+    if not await is_chat_ready(chat_id): return True
     if not message.action.member_id == message.from_id: return True
     if await leave_kick(chat_id):
         try: await bot.api.messages.remove_chat_user(chat_id, user_id)
@@ -66,9 +55,12 @@ async def user_joined_link(message: Message) -> None:
     chat_id = message.chat_id
     member_id = getattr(message.action, "member_id", None)
     if _is_this_bot(message, member_id):
-        await initialize_added_chat(message)
+        await message.answer(
+            BOT_ADDED_TEXT, disable_mentions=1, keyboard=start_chat_keyboard()
+        )
         return True
     if not await check_chat(chat_id): return True
+    if not await is_chat_ready(chat_id): return True
     if await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
         try:
             await bot.api.messages.remove_chat_user(chat_id, user_id)
@@ -98,9 +90,12 @@ async def user_joined(message: Message) -> None:
     user_id = message.from_id
     chat_id = message.chat_id
     if _is_this_bot(message, invited_user):
-        await initialize_added_chat(message)
+        await message.answer(
+            BOT_ADDED_TEXT, disable_mentions=1, keyboard=start_chat_keyboard()
+        )
         return True
     if not await check_chat(chat_id): return True
+    if not await is_chat_ready(chat_id): return True
     if user_id == invited_user and await invite_kick(chat_id) and await get_role(user_id, chat_id) < 1:
         try:
             await bot.api.messages.remove_chat_user(chat_id, invited_user)
@@ -187,6 +182,57 @@ async def handlers(message: GroupTypes.MessageEvent):
             "Разработчик BlackManager\n\n@qq_joseph (qq_joseph)",
             private_menu_keyboard(),
         )
+        return True
+    if command == "setup_type":
+        if not chat_id or not await check_chat(chat_id):
+            return True
+        if not await can_manage_chat_setup(user_id, chat_id):
+            await bot.api.messages.send_message_event_answer(
+                event_id=message.object.event_id,
+                peer_id=message.object.peer_id,
+                user_id=user_id,
+                event_data=json.dumps({"type": "show_snackbar", "text": "Недостаточно прав!"}),
+            )
+            return True
+        chat_type = str(payload.get("type", "")).lower()
+        if chat_type not in CHAT_TYPES:
+            return True
+        await set_chat_type(chat_id, chat_type)
+        server_id, is_synced = await get_chat_activation_state(chat_id)
+        keyboard = sync_chat_keyboard(chat_id) if server_id and not is_synced else None
+        await edit_callback_message(
+            message,
+            f'Установлен тип беседы: {CHAT_TYPES[chat_type]["title"]}.\n'
+            + ('Теперь привяжите беседу: /server <ID>.' if not server_id else 'Теперь выполните /sync.'),
+            keyboard,
+        )
+        return True
+    if command == "setup_sync":
+        if not chat_id or not await check_chat(chat_id):
+            return True
+        if not await can_manage_chat_setup(user_id, chat_id):
+            await bot.api.messages.send_message_event_answer(
+                event_id=message.object.event_id,
+                peer_id=message.object.peer_id,
+                user_id=user_id,
+                event_data=json.dumps({"type": "show_snackbar", "text": "Недостаточно прав!"}),
+            )
+            return True
+        server_id, _ = await get_chat_activation_state(chat_id)
+        if not server_id:
+            await bot.api.messages.send_message_event_answer(
+                event_id=message.object.event_id,
+                peer_id=message.object.peer_id,
+                user_id=user_id,
+                event_data=json.dumps({"type": "show_snackbar", "text": "Сначала выполните /server <ID>."}),
+            )
+            return True
+        await sync_server_data(chat_id)
+        await mark_chat_synced(chat_id, True)
+        await edit_callback_message(message, "Синхронизация выполнена успешно.")
+        return True
+
+    if chat_id and (not await check_chat(chat_id) or not await is_chat_ready(chat_id)):
         return True
     if command == "nicksminus":
         if await get_role(user_id, chat_id) < 1:

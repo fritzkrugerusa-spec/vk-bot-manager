@@ -3,7 +3,6 @@ import asyncio
 import re
 import time
 from datetime import datetime, timedelta
-from urllib.request import urlopen
 
 from vkbottle.bot import Bot, Message, rules
 from vkbottle import Keyboard, Callback, KeyboardButtonColor, Text, GroupEventType, GroupTypes, User
@@ -37,10 +36,7 @@ ROLE_NAMES = {
     6: "Главный администратор",
 }
 ALT_COMMANDS = {
-    0: [
-        "Команды пользователя:",
-        "/info", "/getid", "/stats",
-    ],
+    0: [],
     1: [
         "\nКоманды модераторов:",
         "/setnick — snick, nick, addnick, ник, сетник, аддник",
@@ -56,7 +52,6 @@ ALT_COMMANDS = {
         "/warnhistory — historywarns, whistory, историяварнов, историяпредов",
         "/warnlist — warns, wlist, варны, варнлист",
         "/staff — стафф",
-        "/reg — registration, regdate, рег, регистрация",
         "/mute — мут, мьют, муте, addmute",
         "/unmute — снятьмут, анмут, анмьют, унмут",
         "/getmute — gmute, гмут, гетмут, чекмут",
@@ -100,6 +95,61 @@ ALT_COMMANDS = {
         "Только менеджер: /addgladmin — gladmin, addga, га; /news",
     ],
 }
+HELP_COMMANDS = {
+    0: [
+        "Команды пользователя:",
+        "/info — информация о сервере",
+        "/getid — ссылка и ID пользователя",
+        "/stats — статистика пользователя",
+    ],
+    1: [
+        "\nКоманды модератора:",
+        "/setnick — установить ник", "/removenick — удалить ник",
+        "/getnick — посмотреть ник", "/getacc — найти пользователя по нику",
+        "/nlist — пользователи с никами", "/nonick — пользователи без ников",
+        "/kick — исключить пользователя", "/warn — выдать предупреждение",
+        "/unwarn — снять предупреждение", "/getwarn — активные предупреждения",
+        "/warnhistory — история предупреждений", "/warnlist — список предупреждений",
+        "/staff — состав администрации", "/mute — выдать мут",
+        "/unmute — снять мут", "/getmute — информация о муте",
+        "/mutelist — список мутов", "/clear — очистить сообщения",
+        "/getban — информация о блокировках", "/delete — удалить сообщение",
+        "/alt — альтернативные названия команд",
+    ],
+    2: [
+        "\nКоманды следящего администратора:",
+        "/ban — заблокировать пользователя", "/unban — снять блокировку",
+        "/addmoder — назначить модератора", "/removerole — снять роль",
+        "/zov — вызвать участников", "/online — вызвать пользователей онлайн",
+        "/onlinelist — список пользователей онлайн", "/banlist — список блокировок",
+        "/inactivelist — неактивные пользователи",
+    ],
+    3: [
+        "\nКоманды заместителя куратора:",
+        "/masskick — массовое исключение", "/addspecadm — назначить следящего администратора",
+        "/quiet — режим тишины", "/welcometext — изменить приветствие",
+    ],
+    4: [
+        "\nКоманды куратора:",
+        "/rnickall — удалить все ники", "/ssetnick — установить ник на сервере",
+        "/sremovenick — удалить ник на сервере", "/szov — вызов по серверу",
+        "/skick — исключить с сервера", "/addzamkur — назначить заместителя куратора",
+    ],
+    5: [
+        "\nКоманды заместителя главного администратора:",
+        "/addkur — назначить куратора", "/pullinfo — информация о сервере",
+        "/banwords — запрещённые слова", "/filter — фильтр запрещённых слов",
+        "/sremoverole — снять роль на сервере", "/srole — выдать роль на сервере",
+        "/sunban — снять серверную блокировку", "/sban — серверная блокировка",
+    ],
+    6: [
+        "\nКоманды главного администратора:",
+        "/antiflood — управление антифлудом", "/invite — приглашения модераторами",
+        "/leave — исключение при выходе", "/addzamadmin — назначить заместителя ГА",
+        "/server — привязать беседу", "/type — выбрать тип беседы",
+        "/sync — синхронизировать беседы", "/editowner — изменить служебного владельца",
+    ],
+}
 PROFILE_CACHE_TTL = 21600
 _vk_name_cache: dict[int, tuple[str, float]] = {}
 _chat_access_cache: dict[int, float] = {}
@@ -134,46 +184,6 @@ async def getID(arg=str):
     except Exception:
         return False
     return False
-
-async def get_registration_date(user_id=int):
-    vk_link = f"https://vk.com/foaf.php?id={user_id}"
-    try:
-        def load_foaf() -> str:
-            with urlopen(vk_link, timeout=3) as response:
-                return response.read().decode("windows-1251")
-
-        vk_xml = await asyncio.to_thread(load_foaf)
-    except Exception:
-        return "Неизвестно"
-
-    parsed_xml = re.findall(r'created dc:date="(.*)"', vk_xml)
-    for item in parsed_xml:
-        sp_i = item.split('+')
-        date_text = sp_i[0]  # строка с вашей датой
-
-        PATTERN_IN1 = "%Y-%m-%dT%H:%M:%S"  # формат вашей даты
-        PATTERN_OUT1 = "%B"  # формат даты, который вам нужен на выходе
-
-        try:
-            date1 = datetime.strptime(date_text, PATTERN_IN1)
-        except ValueError:
-            continue
-        cp_date1 = datetime.strftime(date1, PATTERN_OUT1)
-
-        locales = {"November": "ноября", "October": "октября", "September": "сентября", "August": "августа",
-                   "July": "июля", "June": "июня", "May": "мая", "April": "апреля", "March": "марта",
-                   "February": "февраля", "January": "января", "December": "декабря"}
-        m = locales.get(cp_date1)
-
-        PATTERN_IN = "%Y-%m-%dT%H:%M:%S"  # формат вашей даты
-        PATTERN_OUT = f"%d-ого {m} 20%yг"  # формат даты, который вам нужен на выходе
-
-        date = datetime.strptime(date_text, PATTERN_IN)
-        cp_date = datetime.strftime(date, PATTERN_OUT)
-
-        return cp_date
-
-    return "Неизвестно"
 
 async def get_string(text=[], arg=int):
     data_string = []
@@ -215,8 +225,8 @@ async def ensure_chat_tables(chat_id: int):
 async def new_chat(chat_id=int, peer_id=int, owner_id=int):
     await sql.execute(
         "INSERT INTO chats (chat_id, peer_id, owner_id, welcome_text, in_pull, "
-        "invite_kick, leave_kick, `filter`, antiflood, silence, chat_type, chat_title) "
-        "VALUES (?, ?, ?, ?, 0, 1, 0, 0, 1, 0, 'helper', 'Беседа')",
+        "invite_kick, leave_kick, `filter`, antiflood, silence, is_synced, chat_type, chat_title) "
+        "VALUES (?, ?, ?, ?, 0, 1, 0, 0, 1, 0, 0, 'helper', 'Беседа')",
         (chat_id, peer_id, owner_id, DEFAULT_WELCOME),
     )
     await ensure_chat_tables(chat_id)
@@ -248,6 +258,64 @@ async def is_global_manager(user_id: int) -> bool:
         (user_id,),
     )
     return await sql.fetchone() is not None
+
+async def is_chat_owner(user_id: int, chat_id: int) -> bool:
+    await sql.execute(
+        "SELECT 1 FROM chats WHERE chat_id = ? AND owner_id = ? LIMIT 1",
+        (chat_id, user_id),
+    )
+    return await sql.fetchone() is not None
+
+async def can_manage_chat_setup(user_id: int, chat_id: int) -> bool:
+    return (
+        await is_global_manager(user_id)
+        or await is_chat_owner(user_id, chat_id)
+        or await get_role(user_id, chat_id) >= 6
+    )
+
+async def get_chat_activation_state(chat_id: int) -> tuple[int, bool]:
+    await sql.execute(
+        "SELECT in_pull, is_synced FROM chats WHERE chat_id = ?", (chat_id,)
+    )
+    row = await sql.fetchone()
+    return (int(row[0] or 0), bool(row[1])) if row else (0, False)
+
+async def is_chat_ready(chat_id: int) -> bool:
+    server_id, is_synced = await get_chat_activation_state(chat_id)
+    return server_id > 0 and is_synced
+
+async def mark_chat_synced(chat_id: int, value: bool) -> None:
+    await sql.execute(
+        "UPDATE chats SET is_synced = ? WHERE chat_id = ?", (int(value), chat_id)
+    )
+
+def chat_type_keyboard(chat_id: int) -> Keyboard:
+    keyboard = Keyboard(inline=True)
+    for index, chat_type in enumerate(("adm", "leader", "helper", "game")):
+        if index == 2:
+            keyboard.row()
+        keyboard.add(
+            Callback(
+                chat_type,
+                {"command": "setup_type", "type": chat_type, "chatId": chat_id},
+            ),
+            color=KeyboardButtonColor.PRIMARY,
+        )
+    return keyboard
+
+def start_chat_keyboard() -> Keyboard:
+    return Keyboard(inline=True).add(
+        Text('/start'), color=KeyboardButtonColor.POSITIVE
+    )
+
+def sync_chat_keyboard(chat_id: int) -> Keyboard:
+    return Keyboard(inline=True).add(
+        Callback(
+            "Синхронизировать",
+            {"command": "setup_sync", "chatId": chat_id},
+        ),
+        color=KeyboardButtonColor.POSITIVE,
+    )
 
 async def get_warns(user_id=int, chat_id=int):
     await sql.execute(f"SELECT count FROM warns_{chat_id} WHERE user_id = {user_id}")
@@ -354,8 +422,15 @@ async def user_mention(user_id: int) -> str:
     return f"@id{int(user_id)} ({await get_vk_name(int(user_id))})"
 
 def alternative_commands_text(role: int) -> str:
-    lines = [f"Список доступных команд — {ROLE_NAMES.get(int(role), ROLE_NAMES[0])}"]
+    lines = ["Альтернативные команды"]
     for level, commands in ALT_COMMANDS.items():
+        if level <= int(role):
+            lines.extend(commands)
+    return "\n".join(lines)
+
+def help_commands_text(role: int) -> str:
+    lines = [f"Список доступных команд — {ROLE_NAMES.get(int(role), ROLE_NAMES[0])}"]
+    for level, commands in HELP_COMMANDS.items():
         if level <= int(role):
             lines.extend(commands)
     return "\n".join(lines)
@@ -395,7 +470,7 @@ def bot_uptime_text() -> str:
 
 def private_welcome_text() -> str:
     return (
-        "BlackManager — бот для управления и модерации бесед ВКонтакте.\n\n"
+        "TAHSHKENT HELPER — бот для управления и модерации бесед ВКонтакте.\n\n"
         "Он помогает управлять ролями, предупреждениями, блокировками, "
         "никами, антифлудом и связанными беседами сервера.\n\n"
         "Разработчик: @qq_joseph (qq_joseph)\n\n"
@@ -448,7 +523,7 @@ async def private_commands_text(user_id: int) -> str:
     level = int(row[0] or 0) if row else 0
     if await is_global_manager(user_id):
         level = 6
-    return alternative_commands_text(level)
+    return help_commands_text(level)
 
 async def is_nick(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
@@ -599,19 +674,18 @@ async def warnlist(chat_id=int):
     return warns
 
 async def staff(chat_id=int):
-    await sql.execute(f"SELECT * FROM permissions_{chat_id}")
+    await sql.execute(
+        "SELECT p.user_id, p.level FROM permissions p "
+        "LEFT JOIN global_managers gm ON gm.user_id = p.user_id AND gm.level = 2 "
+        "WHERE p.chat_id = ? AND gm.user_id IS NULL",
+        (chat_id,),
+    )
     fetch = await sql.fetchall()
-    await sql.execute("SELECT user_id FROM global_managers WHERE level = 2")
-    managers = [int(row[0]) for row in await sql.fetchall()]
-    names = await get_vk_names([row[0] for row in fetch] + managers)
+    names = await get_vk_names([row[0] for row in fetch])
     grouped = {level: [] for level in range(1, 7)}
     for user_id, level in fetch:
         if int(level) in grouped:
             grouped[int(level)].append(f'@id{user_id} ({names.get(user_id, "Удалённый профиль")})')
-    existing_chiefs = {int(row[0]) for row in fetch if int(row[1]) == 6}
-    for manager_id in managers:
-        if manager_id not in existing_chiefs:
-            grouped[6].append(f'@id{manager_id} ({names.get(manager_id, "Удалённый профиль")})')
 
     return {
         'moders': grouped[1],
@@ -751,36 +825,6 @@ async def set_chat_title(chat_id: int, title: str):
         (clean_title, chat_id),
     )
     await database.commit()
-
-async def auto_initialize_chat(
-    chat_id: int, peer_id: int, group_id: int
-) -> tuple[bool, int]:
-    """Register a chat and synchronize known global/server data after bot invite."""
-    conversation = await bot.api.messages.get_conversations_by_id(
-        peer_ids=peer_id,
-        extended=1,
-        fields="chat_settings",
-        group_id=group_id,
-    )
-    items = json.loads(conversation.json()).get("items", [])
-    settings_payload = items[0]["chat_settings"]
-    owner_id = int(settings_payload["owner_id"])
-    chat_title = settings_payload.get("title", "Беседа")
-    created = not await check_chat(chat_id)
-    if created:
-        await new_chat(chat_id, peer_id, owner_id)
-        # If the owner has exactly one existing server, the new chat can be
-        # linked and synchronized safely without guessing between servers.
-        await sql.execute(
-            "SELECT DISTINCT in_pull FROM chats WHERE owner_id = ? AND in_pull > 0",
-            (owner_id,),
-        )
-        server_ids = [int(row[0]) for row in await sql.fetchall()]
-        if len(server_ids) == 1:
-            await set_pull(chat_id, server_ids[0])
-    await set_chat_title(chat_id, chat_title)
-    result = await sync_server_data(chat_id)
-    return created, int(result["chats"])
 
 async def get_silence_min_role(chat_id: int) -> int:
     return int(CHAT_TYPES[await get_chat_type(chat_id)]["silence_role"])
@@ -1287,7 +1331,10 @@ async def format_ban_information(user_id: int, chat_id: int) -> str:
     )
 
 async def set_pull(chat_id=int, value=int):
-    await sql.execute("UPDATE chats SET in_pull = ? WHERE chat_id = ?", (value, chat_id))
+    await sql.execute(
+        "UPDATE chats SET in_pull = ?, is_synced = 0 WHERE chat_id = ?",
+        (value, chat_id),
+    )
     await database.commit()
 
 async def get_all_peerids():
