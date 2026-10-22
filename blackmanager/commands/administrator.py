@@ -4,7 +4,7 @@ from ..core import *  # noqa: F403
 from .context import CommandContext
 
 
-COMMANDS = frozenset(['quiet', 'silence', 'тишина', 'skick', 'снят', 'скик', 'sban', 'сбан', 'sunban', 'санбан', 'сунбан', 'addsenmoder', 'senmoder', 'rnickall', 'allrnick', 'arnick', 'mrnick', 'ssetnick', 'ssnick', 'ссетник', 'sremovenick', 'srnick', 'szov', 'serverzov', 'сзов', 'srole', 'prole', 'pullrole'])
+COMMANDS = frozenset(['quiet', 'silence', 'тишина', 'skick', 'снят', 'скик', 'sban', 'сбан', 'sunban', 'санбан', 'сунбан', 'addspecadm', 'specadm', 'addzamkur', 'zamkur', 'rnickall', 'allrnick', 'arnick', 'mrnick', 'ssetnick', 'ssnick', 'ссетник', 'sremovenick', 'srnick', 'szov', 'serverzov', 'сзов', 'srole', 'prole', 'pullrole'])
 
 
 async def handle(context: CommandContext):
@@ -26,7 +26,7 @@ async def handle(context: CommandContext):
         else:
             await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выключил(-а) режим тишины!')
     if command in ['skick', 'снят', 'скик']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -73,8 +73,27 @@ async def handle(context: CommandContext):
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
             await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+    if command in ['addzamkur', 'zamkur']:
+        if await get_role(user_id, chat_id) < 4:
+            await message.reply('Недостаточно прав!', disable_mentions=1)
+            return True
+        user = message.reply_message.from_id if message.reply_message else None
+        if user is None and len(arguments) >= 2:
+            user = await getID(arguments[1])
+        if not user:
+            await message.reply('Укажите пользователя!', disable_mentions=1)
+            return True
+        if await equals_roles(user_id, user, chat_id) < 2:
+            await message.reply('Вы не можете выдать роль данному пользователю!', disable_mentions=1)
+            return True
+        await roleG(user, chat_id, 3)
+        await message.answer(
+            f'{await user_mention(user_id)} выдал(-а) права заместителя куратора '
+            f'{await user_mention(user)}.',
+            disable_mentions=1,
+        )
     if command in ['sban', 'сбан']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -125,7 +144,7 @@ async def handle(context: CommandContext):
             await roleG(user_id, chat_id, 0)
             await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['sunban', 'санбан', 'сунбан']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -147,7 +166,7 @@ async def handle(context: CommandContext):
             except:
                 pass
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) разблокировал(-а) @id{user} ({await get_user_name(user, chat_id)}) в сетке бесед')
-    if command in ['addsenmoder', 'senmoder']:
+    if command in ['addspecadm', 'specadm']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
@@ -163,19 +182,19 @@ async def handle(context: CommandContext):
             await message.reply('Вы не можете выдать роль данному пользователю!', disable_mentions=1)
             return True
         await roleG(user, chat_id, 2)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) права старшего модератора @id{user} ({await get_user_name(user, chat_id)})', disable_mentions=1)
+        await message.answer(f'{await user_mention(user_id)} выдал(-а) права следящего администратора {await user_mention(user)}.', disable_mentions=1)
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
             await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['rnickall', 'allrnick', 'arnick', 'mrnick']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         await rnickall(chat_id)
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) очистил(-а) ники в беседе', disable_mentions=1)
     if command in ['ssetnick', 'ssnick', 'ссетник']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -211,7 +230,7 @@ async def handle(context: CommandContext):
             disable_mentions=1,
         )
     if command in ['sremovenick', 'srnick']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -233,7 +252,7 @@ async def handle(context: CommandContext):
                 pass
         await message.answer(f'{await user_mention(user_id)} убрал(-а) ник {await user_mention(user)} в сетке бесед', disable_mentions=1)
     if command in ['szov', 'serverzov', 'сзов']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         reason = await get_string(arguments, 1)
@@ -256,7 +275,7 @@ async def handle(context: CommandContext):
             zov_users = ''.join(user_f)
             await bot.api.messages.send(peer_id=2000000000 + i, message=f'🔔 Вы были вызваны администратором беседы\n\n{zov_users}\n\n❗ Причина вызова: {reason}', random_id=0)
     if command in ['srole', 'prole', 'pullrole']:
-        if await get_role(user_id, chat_id) < 3:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int

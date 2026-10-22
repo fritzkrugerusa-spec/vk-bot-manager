@@ -4,7 +4,7 @@ from ..core import *  # noqa: F403
 from .context import CommandContext
 
 
-COMMANDS = frozenset(['addadmin', 'admin', 'pullinfo', 'pulli', 'demote', 'banwords', 'bws', 'банворды', 'filter', 'sremoverole', 'srrole'])
+COMMANDS = frozenset(['addkur', 'kur', 'pullinfo', 'pulli', 'demote', 'banwords', 'bws', 'банворды', 'filter', 'sremoverole', 'srrole'])
 
 
 async def handle(context: CommandContext):
@@ -16,8 +16,8 @@ async def handle(context: CommandContext):
     chat_id = context.chat_id
     peer_id = context.peer_id
 
-    if command in ['addadmin', 'admin']:
-        if await get_role(user_id, chat_id) < 4:
+    if command in ['addkur', 'kur']:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int
@@ -31,14 +31,14 @@ async def handle(context: CommandContext):
         if await equals_roles(user_id, user, chat_id) < 2:
             await message.reply('Вы не можете выдать роль данному пользователю!', disable_mentions=1)
             return True
-        await roleG(user, chat_id, 3)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) выдал(-а) права администратора @id{user} ({await get_user_name(user, chat_id)})', disable_mentions=1)
+        await roleG(user, chat_id, 4)
+        await message.answer(f'{await user_mention(user_id)} выдал(-а) права куратора {await user_mention(user)}.', disable_mentions=1)
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
             await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['pullinfo', 'pulli']:
-        if await get_role(user_id, chat_id) < 4:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         pull = await get_pull_chats(chat_id)
@@ -48,7 +48,7 @@ async def handle(context: CommandContext):
             pull_str = f'ID сетки бесед: {await get_pull_id(chat_id)} | Всего бесед в сетке: {len(pull)}'
         await message.reply(f'Информация о сетке бесед\n{pull_str}')
     if command in ['demote']:
-        if await get_role(user_id, chat_id) < 4:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         users = await bot.api.messages.get_conversation_members(peer_id=message.peer_id, fields=['online_info', 'online'])
@@ -61,7 +61,7 @@ async def handle(context: CommandContext):
                     pass
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) исключил(-а) всех участников без ролей!', disable_mentions=1)
     if command in ['banwords', 'bws', 'банворды']:
-        if await get_role(user_id, chat_id) < 4:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         if len(arguments) < 2:
@@ -77,7 +77,7 @@ async def handle(context: CommandContext):
             await banwords(slovo, False, chat_id)
             await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) добавил(-а) слово в список запрещенных')
     if command in ['filter']:
-        if await get_role(user_id, chat_id) < 4:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         if await get_filter(chat_id):
@@ -87,7 +87,7 @@ async def handle(context: CommandContext):
             await set_filter(chat_id, 1)
             await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) включил(-а) фильтр запрещенных слов', disable_mentions=1)
     if command in ['sremoverole', 'srrole']:
-        if await get_role(user_id, chat_id) < 4:
+        if await get_role(user_id, chat_id) < 5:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         user = int

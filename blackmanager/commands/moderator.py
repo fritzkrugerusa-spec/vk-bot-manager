@@ -280,6 +280,8 @@ async def handle(context: CommandContext):
             stmoders = '\n'.join(staff_mass['stmoders'])
             admins = '\n'.join(staff_mass['admins'])
             stadmins = '\n'.join(staff_mass['stadmins'])
+            deputy_chiefs = '\n'.join(staff_mass['deputy_chiefs'])
+            chiefs = '\n'.join(staff_mass['chiefs'])
             x = await bot.api.messages.get_conversations_by_id(peer_ids=peer_id, extended=1, fields='chat_settings', group_id=message.group_id)
             x = json.loads(x.json())
             for i in x['items']:
@@ -288,7 +290,7 @@ async def handle(context: CommandContext):
                 owner = f'[club{abs(owner)}|Сообщество]'
             else:
                 owner = f'@id{owner} ({await get_user_name(owner, chat_id)})'
-            await message.reply(f'Владелец беседы:\n{owner} - ⭐️\n\nСтаршие администраторы:\n{stadmins}\n\nАдмнистраторы:\n{admins}\n\nСтаршие модераторы:\n{stmoders}\n\nМодераторы:\n{moders}', disable_mentions=1)
+            await message.reply(f'Создатель беседы (без автоматической роли):\n{owner}\n\nГлавные администраторы:\n{chiefs}\n\nЗаместители главного администратора:\n{deputy_chiefs}\n\nКураторы:\n{stadmins}\n\nЗаместители кураторов:\n{admins}\n\nСледящие администраторы:\n{stmoders}\n\nМодераторы:\n{moders}', disable_mentions=1)
     if command in ['reg', 'registration', 'regdate', 'рег', 'регистрация', 'датарегистрации']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)

@@ -222,7 +222,7 @@ async def handle(context: CommandContext):
         uam = '\n'.join(unactive_users_moon)
         await message.reply(f'Список неактивных пользователей [Более недели]\n{uam}\n\nБолее дня\x08{uad}', disable_mentions=1)
     if command in ['mkick', 'мкик', 'masskick']:
-        if await get_role(user_id, chat_id) < 2:
+        if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         if len(arguments) <= 1:
@@ -232,7 +232,7 @@ async def handle(context: CommandContext):
             await message.reply('Не более 30 пользователей!', disable_mentions=1)
             return True
         if arguments[1] in ['all', 'все']:
-            if await get_role(user_id, chat_id) < 5:
+            if await get_role(user_id, chat_id) < 3:
                 await message.reply('Недостаточно прав!', disable_mentions=1)
                 return True
             users = await bot.api.messages.get_conversation_members(peer_id=message.peer_id, fields=['online_info', 'online'])
