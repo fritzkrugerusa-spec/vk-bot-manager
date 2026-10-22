@@ -72,7 +72,7 @@ async def handle(context: CommandContext):
         await roleG(user, chat_id, 5)
         await message.answer(f'{await user_mention(user_id)} выдал(-а) права заместителя главного администратора {await user_mention(user)}.', disable_mentions=1)
     if command in ['pull', 'setpull', 'server', 'сервер']:
-        if await get_role(user_id, chat_id) < 6:
+        if not await can_manage_chat_setup(user_id, chat_id):
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         if len(arguments) < 2:
@@ -94,10 +94,13 @@ async def handle(context: CommandContext):
         if setka == 0:
             await message.answer('Вы отвязали беседу от сервера.', disable_mentions=1)
         else:
-            await sync_server_data(chat_id)
-            await message.answer(f'Беседа привязана к серверу «{setka}».', disable_mentions=1)
+            await message.answer(
+                f'Беседа привязана к серверу «{setka}».\nТеперь выполните /sync.',
+                disable_mentions=1,
+                keyboard=sync_chat_keyboard(chat_id),
+            )
     if command in ['type', 'тип']:
-        if await get_role(user_id, chat_id) < 6:
+        if not await can_manage_chat_setup(user_id, chat_id):
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         if len(arguments) < 2:
@@ -105,6 +108,7 @@ async def handle(context: CommandContext):
             await message.reply(
                 f'Текущий тип беседы: {current}. Доступные типы: adm, leader, helper, game.',
                 disable_mentions=1,
+                keyboard=chat_type_keyboard(chat_id),
             )
             return True
         chat_type = arguments_lower[1]

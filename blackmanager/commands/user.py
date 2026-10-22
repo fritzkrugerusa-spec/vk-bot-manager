@@ -58,6 +58,6 @@ async def handle(context: CommandContext):
                 color=KeyboardButtonColor.PRIMARY,
             )
         await message.reply(
-            alternative_commands_text(role), disable_mentions=1, keyboard=keyboard
+            help_commands_text(role), disable_mentions=1, keyboard=keyboard
         )
         return True

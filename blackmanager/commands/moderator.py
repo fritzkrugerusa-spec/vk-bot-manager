@@ -4,7 +4,7 @@ from ..core import *  # noqa: F403
 from .context import CommandContext
 
 
-COMMANDS = frozenset(['snick', 'setnick', 'nick', 'addnick', 'ник', 'сетник', 'аддник', 'rnick', 'removenick', 'clearnick', 'cnick', 'рник', 'удалитьник', 'снятьник', 'getacc', 'acc', 'гетакк', 'аккаунт', 'account', 'getnick', 'gnick', 'гник', 'гетник', 'никлист', 'ники', 'всеники', 'nlist', 'nickslist', 'nicklist', 'nicks', 'nonick', 'nonicks', 'nonicklist', 'nolist', 'nnlist', 'безников', 'ноникс', 'kick', 'кик', 'исключить', 'warn', 'пред', 'варн', 'pred', 'предупреждение', 'unwarn', 'унварн', 'анварн', 'снятьпред', 'минуспред', 'getwarn', 'gwarn', 'getwarns', 'гетварн', 'гварн', 'warnhistory', 'historywarns', 'whistory', 'историяварнов', 'историяпредов', 'warnlist', 'warns', 'wlist', 'варны', 'варнлист', 'staff', 'стафф', 'reg', 'registration', 'regdate', 'рег', 'регистрация', 'датарегистрации', 'mute', 'мут', 'мьют', 'муте', 'addmute', 'unmute', 'снятьмут', 'анмут', 'анмьют', 'унмут', 'getmute', 'gmute', 'гмут', 'гетмут', 'чекмут', 'mutelist', 'mutes', 'муты', 'мутлист', 'clear', 'чистка', 'очистить', 'очистка', 'alt', 'альт', 'альтернативные', 'getban', 'чекбан', 'гетбан', 'checkban', 'delete', 'удалить'])
+COMMANDS = frozenset(['snick', 'setnick', 'nick', 'addnick', 'ник', 'сетник', 'аддник', 'rnick', 'removenick', 'clearnick', 'cnick', 'рник', 'удалитьник', 'снятьник', 'getacc', 'acc', 'гетакк', 'аккаунт', 'account', 'getnick', 'gnick', 'гник', 'гетник', 'никлист', 'ники', 'всеники', 'nlist', 'nickslist', 'nicklist', 'nicks', 'nonick', 'nonicks', 'nonicklist', 'nolist', 'nnlist', 'безников', 'ноникс', 'kick', 'кик', 'исключить', 'warn', 'пред', 'варн', 'pred', 'предупреждение', 'unwarn', 'унварн', 'анварн', 'снятьпред', 'минуспред', 'getwarn', 'gwarn', 'getwarns', 'гетварн', 'гварн', 'warnhistory', 'historywarns', 'whistory', 'историяварнов', 'историяпредов', 'warnlist', 'warns', 'wlist', 'варны', 'варнлист', 'staff', 'стафф', 'mute', 'мут', 'мьют', 'муте', 'addmute', 'unmute', 'снятьмут', 'анмут', 'анмьют', 'унмут', 'getmute', 'gmute', 'гмут', 'гетмут', 'чекмут', 'mutelist', 'mutes', 'муты', 'мутлист', 'clear', 'чистка', 'очистить', 'очистка', 'alt', 'альт', 'альтернативные', 'getban', 'чекбан', 'гетбан', 'checkban', 'delete', 'удалить'])
 
 
 async def handle(context: CommandContext):
@@ -273,39 +273,17 @@ async def handle(context: CommandContext):
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
         staff_mass = await staff(chat_id)
-        if staff_mass == None:
-            staff_str = 'В данной беседе нет пользователей с ролями!'
-        else:
-            moders = '\n'.join(staff_mass['moders'])
-            stmoders = '\n'.join(staff_mass['stmoders'])
-            admins = '\n'.join(staff_mass['admins'])
-            stadmins = '\n'.join(staff_mass['stadmins'])
-            deputy_chiefs = '\n'.join(staff_mass['deputy_chiefs'])
-            chiefs = '\n'.join(staff_mass['chiefs'])
-            x = await bot.api.messages.get_conversations_by_id(peer_ids=peer_id, extended=1, fields='chat_settings', group_id=message.group_id)
-            x = json.loads(x.json())
-            for i in x['items']:
-                owner = int(i['chat_settings']['owner_id'])
-            if owner < 1:
-                owner = f'[club{abs(owner)}|Сообщество]'
-            else:
-                owner = f'@id{owner} ({await get_user_name(owner, chat_id)})'
-            await message.reply(f'Создатель беседы (без автоматической роли):\n{owner}\n\nГлавные администраторы:\n{chiefs}\n\nЗаместители главного администратора:\n{deputy_chiefs}\n\nКураторы:\n{stadmins}\n\nЗаместители кураторов:\n{admins}\n\nСледящие администраторы:\n{stmoders}\n\nМодераторы:\n{moders}', disable_mentions=1)
-    if command in ['reg', 'registration', 'regdate', 'рег', 'регистрация', 'датарегистрации']:
-        if await get_role(user_id, chat_id) < 1:
-            await message.reply('Недостаточно прав!', disable_mentions=1)
-            return True
-        user = int
-        if message.reply_message:
-            user = message.reply_message.from_id
-        elif message.fwd_messages and message.fwd_messages[0].from_id > 0:
-            user = message.fwd_messages[0].from_id
-        elif len(arguments) >= 2 and await getID(arguments[1]):
-            user = await getID(arguments[1])
-        else:
-            user = user_id
-        keyboard = Keyboard(inline=True).add(Callback('Вся информация', {'command': 'stats', 'user': user, 'chatId': chat_id}), color=KeyboardButtonColor.PRIMARY)
-        await message.reply(f'Дата регистрации {await user_mention(user)}: {await get_registration_date(user)}', disable_mentions=1, keyboard=keyboard)
+        sections = [
+            ('Главные администраторы', staff_mass['chiefs']),
+            ('Заместители главного администратора', staff_mass['deputy_chiefs']),
+            ('Кураторы', staff_mass['stadmins']),
+            ('Заместители кураторов', staff_mass['admins']),
+            ('Следящие администраторы', staff_mass['stmoders']),
+            ('Модераторы', staff_mass['moders']),
+        ]
+        visible = [f"{title}:\n" + '\n'.join(users) for title, users in sections if users]
+        text = '\n\n'.join(visible) if visible else 'В беседе нет пользователей с ролями.'
+        await message.reply(text, disable_mentions=1)
     if command in ['mute', 'мут', 'мьют', 'муте', 'addmute']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
