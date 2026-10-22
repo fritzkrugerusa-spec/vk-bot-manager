@@ -95,7 +95,7 @@ async def handle(context: CommandContext):
             await message.answer('Вы отвязали беседу от сервера.', disable_mentions=1)
         else:
             await message.answer(
-                f'Беседа привязана к серверу «{setka}».\nТеперь выполните /sync.',
+                f'Беседа привязана к серверу «{setka}».\n\nТеперь выполните /sync.',
                 disable_mentions=1,
                 keyboard=sync_chat_keyboard(chat_id),
             )
