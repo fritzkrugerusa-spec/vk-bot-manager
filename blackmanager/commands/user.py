@@ -38,19 +38,8 @@ async def handle(context: CommandContext):
                 await message.reply('Нельзя взаимодействовать с сообществом!')
                 return True
 
-            reg_data = await get_registration_date(user)
-            try:
-                info = await bot.api.users.get(user)
-                full_name = f'{info[0].first_name} {info[0].last_name}'
-            except Exception:
-                full_name = await get_user_name(user, chat_id)
-
-            role = await get_role(user, chat_id)
-            warns = await get_warns(user, chat_id)
-            nick = await get_nick(user, chat_id) or 'Нет'
-            messages = await message_stats(user, chat_id)
-            roles = {0: 'Пользователь', 1: 'Модератор', 2: 'Старший Модератор', 3: 'Администратор', 4: 'Старший Администратор', 5: 'Владелец беседы', 6: 'Менеджер бота'}
-            await message.reply(f"Статистика @id{user} ({full_name}):\nИмя и фамилия: {full_name}\nДата регистрации: {reg_data}\nНик: {nick}\nРоль: {roles.get(role, 'Пользователь')}\nВсего предупреждений: {warns}/3\nВсего сообщений: {messages['count']}\nПоследнее сообщение: {messages['last']}", disable_mentions=1)
+            stats = await user_statistics(user, chat_id)
+            await message.reply(format_user_statistics(stats), disable_mentions=1)
         except Exception as error:
             LOGGER.exception("The /stats command failed")
             await message.reply(

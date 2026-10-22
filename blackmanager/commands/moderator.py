@@ -75,8 +75,8 @@ async def handle(context: CommandContext):
         if not nick_result:
             await message.reply(f'Ник {nick} никому не принадлежит!', disable_mentions=1)
         else:
-            info = await bot.api.users.get(nick_result)
-            await message.reply(f'Ник {nick} принадлежит @id{nick_result} ({info[0].first_name} {info[0].last_name})', disable_mentions=1)
+            full_name = await get_vk_name(nick_result)
+            await message.reply(f'Ник {nick} принадлежит @id{nick_result} ({full_name})', disable_mentions=1)
     if command in ['getnick', 'gnick', 'гник', 'гетник']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)

@@ -209,13 +209,11 @@ async def handle(context: CommandContext):
                 if time_seen <= currency_time - 604800:
                     count_uam = count_uam + 1
                     if count_uam <= 30:
-                        info = await bot.api.users.get(i['id'])
-                        unactive_users_moon.append(f"{count_uam}) @id{i['id']} ({info[0].first_name} {info[0].last_name}) -- {last_seen_device}")
+                        unactive_users_moon.append(f"{count_uam}) @id{i['id']} ({await get_vk_name(i['id'])}) -- {last_seen_device}")
                 elif time_seen <= currency_time - 86400:
                     count_uad = count_uad + 1
                     if count_uad <= 30:
-                        info = await bot.api.users.get(i['id'])
-                        unactive_users_day.append(f"{count_uad}) @id{i['id']} ({info[0].first_name} {info[0].last_name}) -- {last_seen_device}")
+                        unactive_users_day.append(f"{count_uad}) @id{i['id']} ({await get_vk_name(i['id'])}) -- {last_seen_device}")
             except:
                 pass
         uad = '\n'.join(unactive_users_day)
@@ -262,8 +260,7 @@ async def handle(context: CommandContext):
             else:
                 try:
                     await bot.api.messages.remove_chat_user(chat_id, i)
-                    info = await bot.api.users.get(int(i))
-                    kick_users_list.append(f'@id{i} ({info[0].first_name})')
+                    kick_users_list.append(f'@id{i} ({await get_vk_name(int(i))})')
                 except:
                     pass
         kick_users = ', '.join(kick_users_list)
