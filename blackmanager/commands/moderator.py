@@ -43,7 +43,7 @@ async def handle(context: CommandContext):
             return True
         else:
             await setnick(user, chat_id, new_nick)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) установил новое имя @id{user} (пользователю)!\nНовый ник: {new_nick}', disable_mentions=1)
+        await message.answer(f'{await user_mention(user_id)} установил(-а) новый ник {await user_mention(user)}!\nНовый ник: {new_nick}', disable_mentions=1)
     if command in ['rnick', 'removenick', 'clearnick', 'cnick', 'рник', 'удалитьник', 'снятьник']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -62,7 +62,7 @@ async def handle(context: CommandContext):
             await message.reply('Вы не можете удалить ник данному пользователю!', disable_mentions=1)
             return True
         await rnick(user, chat_id)
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) убрал(-а) ник у @id{user} (пользователя)!', disable_mentions=1)
+        await message.answer(f'{await user_mention(user_id)} убрал(-а) ник у {await user_mention(user)}!', disable_mentions=1)
     if command in ['getacc', 'acc', 'гетакк', 'аккаунт', 'account']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -75,8 +75,10 @@ async def handle(context: CommandContext):
         if not nick_result:
             await message.reply(f'Ник {nick} никому не принадлежит!', disable_mentions=1)
         else:
-            full_name = await get_vk_name(nick_result)
-            await message.reply(f'Ник {nick} принадлежит — {full_name}', disable_mentions=1)
+            await message.reply(
+                f'Ник {nick} принадлежит — {await user_mention(nick_result)}',
+                disable_mentions=1,
+            )
     if command in ['getnick', 'gnick', 'гник', 'гетник']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -93,9 +95,9 @@ async def handle(context: CommandContext):
             return True
         nick = await get_nick(user, chat_id)
         if not nick:
-            await message.reply(f'У данного @id{user} (пользователя) нет ника!', disable_mentions=1)
+            await message.reply(f'У {await user_mention(user)} нет ника!', disable_mentions=1)
         else:
-            await message.reply(f'Ник данного @id{user} (пользователя): {nick}', disable_mentions=1)
+            await message.reply(f'Ник {await user_mention(user)}: {nick}', disable_mentions=1)
     if command in ['никлист', 'ники', 'всеники', 'nlist', 'nickslist', 'nicklist', 'nicks']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -141,7 +143,7 @@ async def handle(context: CommandContext):
         try:
             await bot.api.messages.remove_chat_user(chat_id, user)
         except:
-            await message.reply(f'Не удается исключить данного @id{user} (пользователя)! Необходимо забрать у него звезду.', disable_mentions=1)
+            await message.reply(f'Не удается исключить {await user_mention(user)}! Необходимо забрать у него звезду.', disable_mentions=1)
             return True
         keyboard = Keyboard(inline=True).add(Callback('Очистить', {'command': 'clear', 'chatId': chat_id, 'user': user}), color=KeyboardButtonColor.NEGATIVE)
         if not reason:
@@ -151,7 +153,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['warn', 'пред', 'варн', 'pred', 'предупреждение']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -192,7 +194,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['unwarn', 'унварн', 'анварн', 'снятьпред', 'минуспред']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -301,7 +303,7 @@ async def handle(context: CommandContext):
         else:
             user = user_id
         keyboard = Keyboard(inline=True).add(Callback('Вся информация', {'command': 'stats', 'user': user, 'chatId': chat_id}), color=KeyboardButtonColor.PRIMARY)
-        await message.reply(f'Дата регистрации @id{user} (пользователя): {await get_registration_date(user)}', disable_mentions=1, keyboard=keyboard)
+        await message.reply(f'Дата регистрации {await user_mention(user)}: {await get_registration_date(user)}', disable_mentions=1, keyboard=keyboard)
     if command in ['mute', 'мут', 'мьют', 'муте', 'addmute']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -357,7 +359,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['unmute', 'снятьмут', 'анмут', 'анмьют', 'унмут']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -375,7 +377,7 @@ async def handle(context: CommandContext):
             await message.reply('Вы не можете снять мут данному пользователю!', disable_mentions=1)
             return True
         if not await get_mute(user, chat_id):
-            await message.reply(f'У @id{user} (пользователя) нет мута!', disable_mentions=1)
+            await message.reply(f'У {await user_mention(user)} нет мута!', disable_mentions=1)
             return True
         await unmute(user, chat_id)
         await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) размутил(-а) @id{user} ({await get_user_name(user, chat_id)})')
@@ -440,15 +442,8 @@ async def handle(context: CommandContext):
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)
             return True
-        commands_levels = {1: ['\nКоманды модераторов:', '/setnick — snick, nick, addnick, ник, сетник, аддник', '/removenick —  removenick, clearnick, cnick, рник, удалитьник, снятьник', '/getnick — gnick, гник, гетник', '/getacc — acc, гетакк, аккаунт, account', '/nlist — ники, всеники, nlist, nickslist, nicklist, nicks', '/nonick — nonicks, nonicklist, nolist, nnlist, безников, ноникс', '/kick — кик, исключить', '/warn — пред, варн, pred, предупреждение', '/unwarn — унварн, анварн, снятьпред, минуспред', '/getwarn — gwarn, getwarns, гетварн, гварн', '/warnhistory — historywarns, whistory, историяварнов, историяпредов', '/warnlist — warns, wlist, варны, варнлист', '/staff — стафф', '/reg — registration, regdate, рег, регистрация, датарегистрации', '/mute — мут, мьют, муте, addmute', '/unmute — снятьмут, анмут, унмут, снятьмут', '/alt — альт, альтернативные', '/getmute -- gmute, гмут, гетмут, чекмут', '/mutelist -- mutes, муты, мутлист', '/clear -- чистка, очистить, очистка', '/getban -- чекбан, гетбан, checkban', '/delete -- удалить'], 2: ['\nКоманды старших модераторов:', '/ban — бан, блокировка', '/unban -- унбан, снятьбан', '/addmoder -- moder', '/removerole -- rrole, снятьроль', '/zov - зов, вызов', '/online - ozov, озов', '/onlinelist - olist, олист', '/banlist - bans, банлист, баны', '/inactive - ilist, inactive', '/masskick - mkick'], 3: ['\nКоманды администраторов:', '/quiet -- silence, тишина', '/skick -- скик, снят', '/sban -- сбан', '/sunban — сунбан, санбан', '/addsenmoder — senmoder', '/rnickall -- allrnick, arnick, mrnick', '/sremovenick -- srnick', '/szov -- serverzov, сзов', '/srole -- prole, pullrole'], 4: ['\nКоманды старших администраторов:', '/addadmin -- admin', '/pullinfo -- pulli', '/banwords -- bws', '/filter -- none', '/sremoverole -- srrole'], 5: ['\nСписок команд владельца беседы', '/antiflood -- af', '/welcometext -- welcome, wtext', '/invite -- none', '/leave -- none', '/addsenadmin -- senadm, addsenadm, senadmin', '/setpull -- pull', '/editowner -- owner, setowner']}
         user_role = await get_role(user_id, chat_id)
-        commands = []
-        for i in commands_levels.keys():
-            if i <= user_role:
-                for b in commands_levels[i]:
-                    commands.append(b)
-        level_commands = '\n'.join(commands)
-        await message.reply(f'Альтернативные команды\n\n{level_commands}', disable_mentions=1)
+        await message.reply(alternative_commands_text(user_role), disable_mentions=1)
     if command in ['getban', 'чекбан', 'гетбан', 'checkban']:
         if await get_role(user_id, chat_id) < 1:
             await message.reply('Недостаточно прав!', disable_mentions=1)

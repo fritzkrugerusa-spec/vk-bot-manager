@@ -102,13 +102,16 @@ async def handle(context: CommandContext):
         if len(arguments) < 2:
             current = await get_chat_type(chat_id)
             await message.reply(
-                f'Текущий тип беседы: {current}. Доступные типы: adm, helper, leader.',
+                f'Текущий тип беседы: {current}. Доступные типы: adm, leader, helper, game.',
                 disable_mentions=1,
             )
             return True
         chat_type = arguments_lower[1]
         if chat_type not in CHAT_TYPES:
-            await message.reply('Неизвестный тип. Доступные типы: adm, helper, leader.', disable_mentions=1)
+            await message.reply(
+                'Неизвестный тип. Доступные типы: adm, leader, helper, game.',
+                disable_mentions=1,
+            )
             return True
         await set_chat_type(chat_id, chat_type)
         await message.answer(f'Вы установили тип беседы: {CHAT_TYPES[chat_type]["title"]}', disable_mentions=1)

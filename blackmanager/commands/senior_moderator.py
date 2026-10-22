@@ -54,7 +54,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['unban', 'унбан', 'снятьбан']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -96,7 +96,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['removerole', 'rrole', 'снятьроль']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -117,7 +117,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['zov', 'зов', 'вызов']:
         if await get_role(user_id, chat_id) < 2:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -258,7 +258,7 @@ async def handle(context: CommandContext):
         kick_users_list = []
         for i in users:
             if await equals_roles(user_id, i, chat_id) < 2:
-                await message.answer(f'У @id{i} уровень прав выше!', disable_mentions=1)
+                await message.answer(f'У {await user_mention(i)} уровень прав выше!', disable_mentions=1)
             else:
                 try:
                     await bot.api.messages.remove_chat_user(chat_id, i)
@@ -270,4 +270,4 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')

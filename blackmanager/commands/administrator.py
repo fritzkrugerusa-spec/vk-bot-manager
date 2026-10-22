@@ -72,7 +72,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['sban', 'сбан']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -123,7 +123,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['sunban', 'санбан', 'сунбан']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -167,7 +167,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['rnickall', 'allrnick', 'arnick', 'mrnick']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -206,8 +206,8 @@ async def handle(context: CommandContext):
         for linked_chat in pull:
             await setnick(user, linked_chat, nick)
         await message.answer(
-            f'@id{user_id} ({await get_user_name(user_id, chat_id)}) установил(-а) '
-            f'ник «{nick}» пользователю @id{user} во всех беседах сервера.',
+            f'{await user_mention(user_id)} установил(-а) '
+            f'ник «{nick}» пользователю {await user_mention(user)} во всех беседах сервера.',
             disable_mentions=1,
         )
     if command in ['sremovenick', 'srnick']:
@@ -231,7 +231,7 @@ async def handle(context: CommandContext):
                 await rnick(user, i)
             except:
                 pass
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) убрал(-а) ник @id{user} (пользователю) в сетке бесед', disable_mentions=1)
+        await message.answer(f'{await user_mention(user_id)} убрал(-а) ник {await user_mention(user)} в сетке бесед', disable_mentions=1)
     if command in ['szov', 'serverzov', 'сзов']:
         if await get_role(user_id, chat_id) < 3:
             await message.reply('Недостаточно прав!', disable_mentions=1)

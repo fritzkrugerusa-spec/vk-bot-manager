@@ -36,7 +36,7 @@ async def handle(context: CommandContext):
         await add_punishment(chat_id, user_id)
         if await get_sliv(user_id, chat_id) and await get_role(user_id, chat_id) < 5:
             await roleG(user_id, chat_id, 0)
-            await message.reply(f'❗️ Уровень прав @id{user_id} (пользователя) был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
+            await message.reply(f'❗️ Уровень прав {await user_mention(user_id)} был снят из-за подозрений в сливе беседы\n\n{await staff_zov(chat_id)}')
     if command in ['pullinfo', 'pulli']:
         if await get_role(user_id, chat_id) < 4:
             await message.reply('Недостаточно прав!', disable_mentions=1)
@@ -110,4 +110,4 @@ async def handle(context: CommandContext):
                 await roleG(user, i, 0)
             except:
                 pass
-        await message.answer(f'@id{user_id} ({await get_user_name(user_id, chat_id)}) забрал(-а) роль у @id{user} (пользователя) в сетке бесед', disable_mentions=1)
+        await message.answer(f'{await user_mention(user_id)} забрал(-а) роль у {await user_mention(user)} в сетке бесед', disable_mentions=1)
