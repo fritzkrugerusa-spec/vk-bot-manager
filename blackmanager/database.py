@@ -230,6 +230,12 @@ class MySQLDatabase:
                 source_table VARCHAR(128) PRIMARY KEY,
                 migrated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci""",
+            """CREATE TABLE IF NOT EXISTS user_profiles (
+                user_id BIGINT PRIMARY KEY,
+                first_name VARCHAR(255) NOT NULL,
+                last_name VARCHAR(255) NOT NULL,
+                updated_at DOUBLE NOT NULL
+            ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci""",
         )
         async with self._pool.acquire() as connection:
             async with connection.cursor() as cursor:

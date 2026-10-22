@@ -20,6 +20,16 @@ async def edit_callback_message(message: GroupTypes.MessageEvent, text: str, key
         keyboard=keyboard,
     )
 
+async def render_welcome(text: str, invited_user: int, inviter: int) -> str:
+    invited_name = await get_vk_name(invited_user)
+    inviter_name = await get_vk_name(inviter)
+    return (
+        text.replace('%u', f'@id{invited_user}')
+        .replace('%n', f'@id{invited_user} ({invited_name.split()[0]})')
+        .replace('%i', f'@id{inviter}')
+        .replace('%p', f'@id{inviter} ({inviter_name.split()[0]})')
+    )
+
 @bot.on.chat_message(rules.ChatActionRule("chat_kick_user"))
 async def user_leave(message: Message) -> None:
     user_id = message.from_id
@@ -61,13 +71,7 @@ async def user_joined_link(message: Message) -> None:
 
     welcome = await get_welcome(chat_id)
     if welcome:
-        info = await bot.api.users.get(user_id)
-        welcome = welcome.replace('%u', f'@id{user_id}')
-        welcome = welcome.replace('%n', f'@id{user_id} ({info[0].first_name})')
-        welcome = welcome.replace('%i', f'@id{user_id}')
-        uinfo = await bot.api.users.get(user_id)
-        welcome = welcome.replace('%p', f'@id{user_id} ({uinfo[0].first_name})')
-        await message.answer(welcome)
+        await message.answer(await render_welcome(welcome, user_id, user_id))
 
 @bot.on.chat_message(rules.ChatActionRule("chat_invite_user"))
 async def user_joined(message: Message) -> None:
@@ -94,14 +98,7 @@ async def user_joined(message: Message) -> None:
 
         welcome = await get_welcome(chat_id)
         if welcome:
-            invited_name = await get_user_name(invited_user, chat_id)
-            moder_name = await get_user_name(checkban_str['moder'], chat_id)
-            welcome = welcome.replace('%u', f'@id{invited_user}')
-            welcome = welcome.replace('%n', f'@id{invited_user} ({info[0].first_name})')
-            welcome = welcome.replace('%i', f'@id{user_id}')
-            uinfo = await bot.api.users.get(user_id)
-            welcome = welcome.replace('%p', f'@id{user_id} ({uinfo[0].first_name})')
-            await message.answer(welcome)
+            await message.answer(await render_welcome(welcome, invited_user, user_id))
     else:
         if await get_role(user_id, chat_id) < 1 and await invite_kick(chat_id):
             try: await bot.api.messages.remove_chat_user(chat_id, invited_user)
@@ -112,7 +109,8 @@ async def user_joined(message: Message) -> None:
         if checkban_str:
             try: await bot.api.messages.remove_chat_user(chat_id, invited_user)
             except: pass
-            info = await bot.api.users.get(invited_user)
+            invited_name = await get_user_name(invited_user, chat_id)
+            moder_name = await get_user_name(checkban_str['moder'], chat_id)
             keyboard = (
                 Keyboard(inline=True)
                 .add(Callback("Снять бан", {"command": "unban", "user": invited_user, "chatId": chat_id}),
@@ -123,13 +121,7 @@ async def user_joined(message: Message) -> None:
 
         welcome = await get_welcome(chat_id)
         if welcome:
-            info = await bot.api.users.get(invited_user)
-            welcome = welcome.replace('%u', f'@id{invited_user}')
-            welcome = welcome.replace('%n', f'@id{invited_user} ({info[0].first_name})')
-            welcome = welcome.replace('%i', f'@id{user_id}')
-            uinfo = await bot.api.users.get(user_id)
-            welcome = welcome.replace('%p', f'@id{user_id} ({uinfo[0].first_name})')
-            await message.answer(welcome)
+            await message.answer(await render_welcome(welcome, invited_user, user_id))
 
 @bot.on.raw_event(GroupEventType.MESSAGE_EVENT, dataclass=GroupTypes.MessageEvent)
 async def handlers(message: GroupTypes.MessageEvent):
@@ -366,20 +358,8 @@ async def handlers(message: GroupTypes.MessageEvent):
             return True
 
         user = payload.get("user")
-        reg_data = await get_registration_date(user)
-        full_name = await get_vk_name(user)
-        role = await get_role(user, chat_id)
-        warns = await get_warns(user, chat_id)
-        if await is_nick(user, chat_id):
-            nick = await get_user_name(user, chat_id)
-        else:
-            nick = "Нет"
-        messages = await message_stats(user, chat_id)
-
-        roles = {0: "Пользователь", 1: "Модератор", 2: "Старший Модератор", 3: "Администратор",
-                 4: "Старший Администратор", 5: "Владелец беседы", 6: "Менеджер бота"}
-
-        await edit_callback_message(message, f"Статистика @id{user} ({full_name}):\nИмя и фамилия: {full_name}\nДата регистрации: {reg_data}\nНик: {nick}\nРоль: {roles.get(role)}\nВсего предупреждений: {warns}/3\nВсего сообщений: {messages['count']}\nПоследнее сообщение: {messages['last']}")
+        stats = await user_statistics(user, chat_id)
+        await edit_callback_message(message, format_user_statistics(stats))
 
     if command == "activewarns":
         if await get_role(user_id, chat_id) < 1:

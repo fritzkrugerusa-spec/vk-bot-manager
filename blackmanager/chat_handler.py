@@ -25,13 +25,11 @@ async def on_chat_message(message: Message):
         command = ' '
 
     if command_identifier in bot_identifiers:
-        try:
-            test_admin = await bot.api.messages.get_conversation_members(peer_id=message.peer_id)
-        except:
+        if not await ensure_bot_chat_access(chat_id, message.peer_id):
             await message.reply('Бот не будет работать без звезды в беседе!', disable_mentions=1)
             return True
         if await check_chat(chat_id):
-            if await get_mute(user_id, chat_id) and (not await checkMute(chat_id, user_id)):
+            if await get_mute(user_id, chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                 except:
@@ -136,7 +134,7 @@ async def on_chat_message(message: Message):
         if user_id < 1:
             return True
         if await check_chat(chat_id):
-            if await get_mute(user_id, chat_id) and (not await checkMute(chat_id, user_id)):
+            if await get_mute(user_id, chat_id):
                 try:
                     await bot.api.messages.delete(group_id=message.group_id, peer_id=message.peer_id, delete_for_all=True, cmids=message.conversation_message_id)
                 except:

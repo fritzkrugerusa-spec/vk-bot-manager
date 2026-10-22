@@ -25,6 +25,10 @@ CHAT_TYPES = {
     "adm": {"title": "администраторов", "antiflood": 1, "silence": 1, "silence_role": 3},
     "leader": {"title": "руководителей", "antiflood": 1, "silence": 1, "silence_role": 4},
 }
+PROFILE_CACHE_TTL = 21600
+_vk_name_cache: dict[int, tuple[str, float]] = {}
+_chat_access_cache: dict[int, float] = {}
+_role_cache: dict[tuple[int, int], tuple[int, float]] = {}
 
 async def get_logic(number = int):
     if number < 1: return False
@@ -147,21 +151,30 @@ async def new_chat(chat_id=int, peer_id=int, owner_id=int):
     await database.commit()
 
 async def get_role(user_id = int, chat_id = int):
+    cache_key = (int(user_id), int(chat_id))
+    cached = _role_cache.get(cache_key)
+    if cached and time.time() - cached[1] < 15:
+        return cached[0]
     await sql.execute(f"SELECT level FROM global_managers WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
     if fetch is not None and fetch[0] == 2:
+        _role_cache[cache_key] = (6, time.time())
         return 6
 
     await sql.execute(f"SELECT owner_id FROM chats WHERE chat_id = {chat_id}")
     owner = await sql.fetchone()
     if owner is not None and owner[0] == user_id:
+        _role_cache[cache_key] = (5, time.time())
         return 5
 
     await sql.execute(f"SELECT level FROM permissions_{chat_id} WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
     if fetch is None:
+        _role_cache[cache_key] = (0, time.time())
         return 0
-    return fetch[0]
+    level = int(fetch[0])
+    _role_cache[cache_key] = (level, time.time())
+    return level
 
 async def get_warns(user_id=int, chat_id=int):
     await sql.execute(f"SELECT count FROM warns_{chat_id} WHERE user_id = {user_id}")
@@ -169,16 +182,95 @@ async def get_warns(user_id=int, chat_id=int):
     if fetch == None: return 0
     else: return fetch[0]
 
+async def cache_vk_profiles(profiles) -> None:
+    rows = []
+    updated_at = time.time()
+    for profile in profiles:
+        if isinstance(profile, dict):
+            profile_id = profile.get("id")
+            first_name = profile.get("first_name", "")
+            last_name = profile.get("last_name", "")
+        else:
+            profile_id = getattr(profile, "id", None)
+            first_name = getattr(profile, "first_name", "")
+            last_name = getattr(profile, "last_name", "")
+        if not profile_id or profile_id < 1 or not (first_name or last_name):
+            continue
+        full_name = f"{first_name} {last_name}".strip()
+        _vk_name_cache[int(profile_id)] = (full_name, updated_at)
+        rows.append((int(profile_id), str(first_name), str(last_name), updated_at))
+    if not rows:
+        return
+    placeholders = ", ".join("(?, ?, ?, ?)" for _ in rows)
+    parameters = tuple(value for row in rows for value in row)
+    await sql.execute(
+        "INSERT INTO user_profiles (user_id, first_name, last_name, updated_at) "
+        f"VALUES {placeholders} ON DUPLICATE KEY UPDATE "
+        "first_name = VALUES(first_name), last_name = VALUES(last_name), "
+        "updated_at = VALUES(updated_at)",
+        parameters,
+    )
+
+async def get_vk_names(user_ids) -> dict[int, str]:
+    ids = list(dict.fromkeys(int(item) for item in user_ids if int(item) > 0))
+    result: dict[int, str] = {}
+    now = time.time()
+    unresolved = []
+    for user_id in ids:
+        cached = _vk_name_cache.get(user_id)
+        if cached and now - cached[1] < PROFILE_CACHE_TTL:
+            result[user_id] = cached[0]
+        else:
+            unresolved.append(user_id)
+
+    if unresolved:
+        placeholders = ", ".join("?" for _ in unresolved)
+        await sql.execute(
+            f"SELECT user_id, first_name, last_name, updated_at FROM user_profiles "
+            f"WHERE user_id IN ({placeholders})",
+            tuple(unresolved),
+        )
+        for row in await sql.fetchall():
+            name = f"{row[1]} {row[2]}".strip()
+            _vk_name_cache[int(row[0])] = (name, float(row[3]))
+            if now - float(row[3]) < PROFILE_CACHE_TTL:
+                result[int(row[0])] = name
+        unresolved = [item for item in unresolved if item not in result]
+
+    if unresolved:
+        try:
+            profiles = await bot.api.users.get(user_ids=unresolved)
+            await cache_vk_profiles(profiles)
+            for profile in profiles:
+                result[int(profile.id)] = f"{profile.first_name} {profile.last_name}".strip()
+        except Exception:
+            pass
+        for user_id in unresolved:
+            cached = _vk_name_cache.get(user_id)
+            if cached:
+                result[user_id] = cached[0]
+    for user_id in ids:
+        result.setdefault(user_id, "Удалённый профиль")
+    return result
+
 async def get_vk_name(user_id: int) -> str:
     if user_id < 0:
         return "Бот"
+    return (await get_vk_names([user_id])).get(user_id, "Удалённый профиль")
+
+async def ensure_bot_chat_access(chat_id: int, peer_id: int) -> bool:
+    """Check bot chat privileges at most once per ten minutes."""
+    checked_at = _chat_access_cache.get(chat_id, 0)
+    if time.time() - checked_at < 600:
+        return True
     try:
-        info = await bot.api.users.get(user_id)
-        if info:
-            return f"{info[0].first_name} {info[0].last_name}".strip()
+        members = await bot.api.messages.get_conversation_members(peer_id=peer_id)
+        payload = json.loads(members.json())
+        await cache_vk_profiles(payload.get("profiles", []))
+        _chat_access_cache[chat_id] = time.time()
+        return True
     except Exception:
-        pass
-    return f"ID {user_id}"
+        return False
 
 async def get_user_name(user_id=int, chat_id=int):
     await sql.execute(f"SELECT nick FROM nicks_{chat_id} WHERE user_id = {user_id}")
@@ -230,11 +322,14 @@ async def nlist(chat_id=int, page=int):
     nicks = []
     gi = 0
     max_nicks = settings.nicks_max
+    page_rows = []
     for i in fetch:
         gi = gi + 1
         if page*max_nicks >= gi and page*max_nicks-max_nicks < gi:
-            full_name = await get_vk_name(i[0])
-            nicks.append(f'{gi}) @id{i[0]} ({full_name}) — {i[1]}')
+            page_rows.append((gi, i))
+    names = await get_vk_names([row[1][0] for row in page_rows])
+    for position, row in page_rows:
+        nicks.append(f'{position}) @id{row[0]} ({names[row[0]]}) — {row[1]}')
     return nicks
 
 async def nonick(chat_id=int, page=int):
@@ -249,6 +344,7 @@ async def nonick(chat_id=int, page=int):
     max_nonick = settings.nonick_max
     users = await bot.api.messages.get_conversation_members(peer_id=2000000000+chat_id)
     users = json.loads(users.json())
+    await cache_vk_profiles(users.get("profiles", []))
     for i in users["profiles"]:
         if not i['id'] in nicks:
             gi = gi + 1
@@ -356,19 +452,20 @@ async def mute(user_id=int, chat_id=int, moder=int, reason=str, mute_time=int):
     await database.commit()
 
 async def get_mute(user_id=int, chat_id=int):
-    await checkMute(chat_id, user_id)
-
     await sql.execute(f"SELECT * FROM mutes_{chat_id} WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
 
     if fetch == None: return False
-    else:
-        return {
-            'moder': fetch[1],
-            'reason': fetch[2],
-            'date': fetch[4],
-            'time': fetch[5]
-        }
+    do_time = datetime.fromisoformat(fetch[4]) + timedelta(minutes=fetch[5])
+    if datetime.now() > do_time:
+        await unmute(user_id, chat_id)
+        return False
+    return {
+        'moder': fetch[1],
+        'reason': fetch[2],
+        'date': fetch[4],
+        'time': fetch[5]
+    }
 
 async def unmute(user_id=int, chat_id=int):
     await sql.execute(f"DELETE FROM mutes_{chat_id} WHERE user_id = {user_id}")
@@ -519,6 +616,7 @@ async def roleG(user_id=int, chat_id=int, role=int):
         else: await sql.execute(f"UPDATE permissions_{chat_id} SET level = ? WHERE user_id = ?", (role, user_id))
 
     await database.commit()
+    _role_cache.pop((int(user_id), int(chat_id)), None)
 
 async def banlist(chat_id=int):
     await sql.execute(f"SELECT * FROM bans_{chat_id}")
@@ -750,19 +848,96 @@ async def leave_kick(chat_id=int, change=None):
 
 async def message_stats(user_id=int, chat_id=int):
     try:
-        await sql.execute(f"SELECT date_string FROM messages_{chat_id} WHERE user_id = ?", (user_id, ))
-        fetch_all = await sql.fetchall()
-        await sql.execute(f"SELECT date_string FROM messages_{chat_id} WHERE user_id = ? ORDER BY date_string DESC LIMIT 1", (user_id,))
-        fetch_last = await sql.fetchone()
-        last = fetch_last[0]
+        await sql.execute(
+            f"SELECT COUNT(*), MAX(date_string) FROM messages_{chat_id} WHERE user_id = ?",
+            (user_id,),
+        )
+        row = await sql.fetchone()
         return {
-            'count': len(fetch_all),
-            'last': last
+            'count': int(row[0]) if row else 0,
+            'last': row[1] if row and row[1] else 0,
         }
-    except: return {
-        'count': 0,
-        'last': 0
+    except Exception:
+        return {'count': 0, 'last': 0}
+
+def format_moscow_time(value) -> str:
+    if not value:
+        return "Нет"
+    try:
+        moscow_time = datetime.fromisoformat(str(value)) + timedelta(hours=3)
+        return f"{moscow_time:%Y-%m-%d %H:%M:%S} МСК (UTC+3)"
+    except (TypeError, ValueError):
+        return str(value)
+
+async def user_statistics(user_id: int, chat_id: int) -> dict:
+    role, warns, nick, messages = await asyncio.gather(
+        get_role(user_id, chat_id),
+        get_warns(user_id, chat_id),
+        get_nick(user_id, chat_id),
+        message_stats(user_id, chat_id),
+    )
+    await sql.execute(
+        "SELECT owner_id, in_pull FROM chats WHERE chat_id = ?",
+        (chat_id,),
+    )
+    scope = await sql.fetchone()
+    owner_id, server_id = scope if scope else (0, 0)
+
+    await sql.execute(
+        "SELECT "
+        "(SELECT COUNT(DISTINCT chat_id) FROM bans WHERE user_id = ? AND chat_id IN "
+        " (SELECT chat_id FROM chats WHERE owner_id = ? AND "
+        " ((? > 0 AND in_pull = ?) OR chat_id = ?))), "
+        "(SELECT COUNT(*) FROM bans WHERE chat_id = ? AND user_id = ?), "
+        "(SELECT COUNT(*) FROM server_bans WHERE owner_id = ? AND server_id = ? "
+        " AND user_id = ?), "
+        "(SELECT COUNT(*) FROM bans WHERE user_id = ? AND chat_id IN "
+        " (SELECT chat_id FROM chats WHERE owner_id = ? AND in_pull = ? "
+        " AND chat_type = 'helper'))",
+        (
+            user_id, owner_id, server_id, server_id, chat_id,
+            chat_id, user_id,
+            owner_id, server_id, user_id,
+            user_id, owner_id, server_id,
+        ),
+    )
+    block_row = await sql.fetchone() or (0, 0, 0, 0)
+    block_count = int(block_row[0])
+    local_ban = bool(block_row[1])
+    server_ban_active = bool(server_id and block_row[2])
+    player_chat_ban = bool(server_id and block_row[3])
+
+    roles = {
+        0: "Участник", 1: "Модератор", 2: "Старший модератор",
+        3: "Администратор", 4: "Старший администратор",
+        5: "Владелец", 6: "Менеджер бота",
     }
+    return {
+        "role": roles.get(role, "Участник"),
+        "block_count": block_count,
+        "server_ban": server_ban_active,
+        "player_chat_ban": player_chat_ban,
+        "warns": warns,
+        "local_ban": local_ban,
+        "nick": nick or "Нет",
+        "messages": messages["count"],
+        "last_message": format_moscow_time(messages["last"]),
+    }
+
+def format_user_statistics(stats: dict) -> str:
+    yes_no = lambda value: "Да" if value else "Нет"
+    return (
+        "Информация о пользователе\n"
+        f"Роль: {stats['role']}\n"
+        f"Блокировок: {stats['block_count']}\n"
+        f"Общая блокировка в чатах: {yes_no(stats['server_ban'])}\n"
+        f"Общая блокировка в беседах игроков: {yes_no(stats['player_chat_ban'])}\n"
+        f"Активные предупреждения: {stats['warns']}\n"
+        f"Блокировка чата: {yes_no(stats['local_ban'])}\n"
+        f"Ник: {stats['nick']}\n"
+        f"Всего сообщений: {stats['messages']}\n"
+        f"Последнее сообщение: {stats['last_message']}"
+    )
 
 async def set_pull(chat_id=int, value=int):
     await sql.execute("UPDATE chats SET in_pull = ? WHERE chat_id = ?", (value, chat_id))
@@ -809,5 +984,10 @@ async def delete_message(group_id=int, peer_id=int, cmid=int):
     except: pass
 
 async def set_onwer(user=int, chat=int):
+    await sql.execute("SELECT owner_id FROM chats WHERE chat_id = ?", (chat,))
+    previous_owner = await sql.fetchone()
     await sql.execute("UPDATE chats SET owner_id = ? WHERE chat_id = ?", (user, chat))
     await database.commit()
+    _role_cache.pop((int(user), int(chat)), None)
+    if previous_owner:
+        _role_cache.pop((int(previous_owner[0]), int(chat)), None)
