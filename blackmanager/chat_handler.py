@@ -63,6 +63,7 @@ async def on_chat_message(message: Message):
                 )
                 items = json.loads(conversation.json()).get('items', [])
                 owner = int(items[0]['chat_settings']['owner_id'])
+                chat_title = items[0]['chat_settings'].get('title', 'Беседа')
             except (IndexError, KeyError, TypeError, ValueError):
                 await message.reply('Не удалось определить владельца беседы. Проверьте права администратора у бота.', disable_mentions=1)
                 return True
@@ -73,6 +74,7 @@ async def on_chat_message(message: Message):
                 await new_chat(chat_id, peer_id, owner)
             else:
                 await ensure_chat_tables(chat_id)
+            await set_chat_title(chat_id, chat_title)
             await sync_server_data(chat_id)
             await message.reply('Синхронизация с базой данных прошла успешно!', disable_mentions=1)
             return True
@@ -86,10 +88,12 @@ async def on_chat_message(message: Message):
                 x = json.loads(x.json())
                 for i in x['items']:
                     owner = int(i['chat_settings']['owner_id'])
+                    chat_title = i['chat_settings'].get('title', 'Беседа')
                 if not owner == user_id:
                     await message.reply('Включить бота может только создатель беседы!', disable_mentions=1)
                     return True
                 await new_chat(chat_id, peer_id, user_id)
+                await set_chat_title(chat_id, chat_title)
                 await message.reply('Бот успешно запущен!\nДля того, чтобы начать пользоваться им, напишите /help!', disable_mentions=1)
             except Exception:
                 await message.reply('Вы не выдали звезду боту!', disable_mentions=1)

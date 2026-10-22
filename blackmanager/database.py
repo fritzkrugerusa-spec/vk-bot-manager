@@ -169,7 +169,8 @@ class MySQLDatabase:
                 `filter` BIGINT,
                 antiflood BIGINT,
                 silence BIGINT,
-                chat_type VARCHAR(16) NOT NULL DEFAULT 'helper'
+                chat_type VARCHAR(16) NOT NULL DEFAULT 'helper',
+                chat_title VARCHAR(255) NOT NULL DEFAULT 'Беседа'
             ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
             """,
             """
@@ -255,7 +256,31 @@ class MySQLDatabase:
                         "ALTER TABLE chats ADD COLUMN chat_type VARCHAR(16) "
                         "NOT NULL DEFAULT 'helper'"
                     )
+                await cursor.execute("SHOW COLUMNS FROM chats LIKE 'chat_title'")
+                if await cursor.fetchone() is None:
+                    await cursor.execute(
+                        "ALTER TABLE chats ADD COLUMN chat_title VARCHAR(255) "
+                        "NOT NULL DEFAULT 'Беседа'"
+                    )
+                await self._ensure_performance_indexes(cursor)
                 await self._migrate_legacy_chat_tables(connection, cursor)
+
+    async def _ensure_performance_indexes(self, cursor) -> None:
+        indexes = (
+            ("chats", "idx_chats_owner_server_type", "owner_id, in_pull, chat_type"),
+            ("bans", "idx_bans_user_chat", "user_id, chat_id"),
+            ("messages", "idx_messages_user_chat_date", "user_id, chat_id, date"),
+            ("server_bans", "idx_server_bans_user_scope", "user_id, owner_id, server_id"),
+        )
+        for table, index_name, columns in indexes:
+            await cursor.execute(
+                f"SHOW INDEX FROM `{table}` WHERE Key_name = %s",
+                (index_name,),
+            )
+            if await cursor.fetchone() is None:
+                await cursor.execute(
+                    f"ALTER TABLE `{table}` ADD INDEX `{index_name}` ({columns})"
+                )
 
     async def _migrate_legacy_chat_tables(self, connection, cursor) -> None:
         """Move table_name_<chat_id> data once, then remove the legacy table."""

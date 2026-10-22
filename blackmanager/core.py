@@ -29,6 +29,8 @@ PROFILE_CACHE_TTL = 21600
 _vk_name_cache: dict[int, tuple[str, float]] = {}
 _chat_access_cache: dict[int, float] = {}
 _role_cache: dict[tuple[int, int], tuple[int, float]] = {}
+_chat_settings_cache: dict[int, tuple[dict, float]] = {}
+_mute_cache: dict[tuple[int, int], tuple[dict | bool, float]] = {}
 
 async def get_logic(number = int):
     if number < 1: return False
@@ -143,8 +145,8 @@ async def ensure_chat_tables(chat_id: int):
 async def new_chat(chat_id=int, peer_id=int, owner_id=int):
     await sql.execute(
         "INSERT INTO chats (chat_id, peer_id, owner_id, welcome_text, in_pull, "
-        "invite_kick, leave_kick, `filter`, antiflood, silence, chat_type) "
-        "VALUES (?, ?, ?, ?, 0, 0, 0, 0, 1, 0, 'helper')",
+        "invite_kick, leave_kick, `filter`, antiflood, silence, chat_type, chat_title) "
+        "VALUES (?, ?, ?, ?, 0, 0, 0, 0, 1, 0, 'helper', 'Беседа')",
         (chat_id, peer_id, owner_id, DEFAULT_WELCOME),
     )
     await ensure_chat_tables(chat_id)
@@ -401,9 +403,10 @@ async def warnhistory(user_id=int, chat_id=int):
     gi = 0
     if fetch == None: return False
     else:
+        names = await get_vk_names([i[2] for i in fetch if int(i[2]) > 0])
         for i in fetch:
             gi = gi + 1
-            moder_name = await get_user_name(i[2], chat_id)
+            moder_name = names.get(i[2], "Бот")
             warnhistory_mass.append(f"{gi}) @id{i[2]} ({moder_name}) | {i[3]} | {i[5]}")
 
     return warnhistory_mass
@@ -415,10 +418,13 @@ async def warnlist(chat_id=int):
         return False
     warns = []
     gi = 0
+    names = await get_vk_names(
+        [identifier for row in fetch for identifier in (row[0], row[2]) if int(identifier) > 0]
+    )
     for i in fetch:
         gi = gi + 1
-        user_name = await get_user_name(i[0], chat_id)
-        moder_name = await get_user_name(i[2], chat_id)
+        user_name = names.get(i[0], "Удалённый профиль")
+        moder_name = names.get(i[2], "Бот")
         warns.append(f"{gi}) @id{i[0]} ({user_name}) | {i[3]} | @id{i[2]} ({moder_name}) | {i[1]}/3 | {i[5]}")
 
     return warns
@@ -450,26 +456,44 @@ async def mute(user_id=int, chat_id=int, moder=int, reason=str, mute_time=int):
     date_string = cd[0]
     await sql.execute(f"INSERT INTO mutes_{chat_id} VALUES (?, ?, ?, ?, ?, ?)", (user_id, moder, reason, time.time(), date_string, mute_time))
     await database.commit()
+    _mute_cache[(int(user_id), int(chat_id))] = ({
+        'moder': moder, 'reason': reason, 'date': date_string, 'time': mute_time,
+        '_expires': datetime.now() + timedelta(minutes=mute_time),
+    }, time.time())
 
 async def get_mute(user_id=int, chat_id=int):
+    cache_key = (int(user_id), int(chat_id))
+    cached = _mute_cache.get(cache_key)
+    if cached and time.time() - cached[1] < 5:
+        value = cached[0]
+        if not value:
+            return False
+        if datetime.now() <= value['_expires']:
+            return value
     await sql.execute(f"SELECT * FROM mutes_{chat_id} WHERE user_id = {user_id}")
     fetch = await sql.fetchone()
 
-    if fetch == None: return False
+    if fetch == None:
+        _mute_cache[cache_key] = (False, time.time())
+        return False
     do_time = datetime.fromisoformat(fetch[4]) + timedelta(minutes=fetch[5])
     if datetime.now() > do_time:
         await unmute(user_id, chat_id)
         return False
-    return {
+    result = {
         'moder': fetch[1],
         'reason': fetch[2],
         'date': fetch[4],
-        'time': fetch[5]
+        'time': fetch[5],
+        '_expires': do_time,
     }
+    _mute_cache[cache_key] = (result, time.time())
+    return result
 
 async def unmute(user_id=int, chat_id=int):
     await sql.execute(f"DELETE FROM mutes_{chat_id} WHERE user_id = {user_id}")
     await database.commit()
+    _mute_cache[(int(user_id), int(chat_id))] = (False, time.time())
 
 async def mutelist(chat_id=int):
     await sql.execute(f"SELECT * FROM mutes_{chat_id}")
@@ -477,17 +501,20 @@ async def mutelist(chat_id=int):
     mutes = []
     if fetch==None: return False
     else:
+        ids = [row[0] for row in fetch]
+        ids.extend(int(row[1]) for row in fetch if str(row[1]).lstrip('-').isdigit() and int(row[1]) > 0)
+        names = await get_vk_names(ids)
         for i in fetch:
             if not await checkMute(chat_id, i[0]):
                 do_time = datetime.fromisoformat(i[4]) + timedelta(minutes=i[5])
                 mute_time = str(do_time).split('.')[0]
                 try:
                     int(i[1])
-                    user_name = await get_user_name(i[0], chat_id)
-                    moder_name = await get_user_name(int(i[1]), chat_id)
+                    user_name = names.get(i[0], "Удалённый профиль")
+                    moder_name = names.get(int(i[1]), "Бот")
                     mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | До: {mute_time}")
                 except (TypeError, ValueError):
-                    user_name = await get_user_name(i[0], chat_id)
+                    user_name = names.get(i[0], "Удалённый профиль")
                     mutes.append(f"@id{i[0]} ({user_name}) | {i[2]} | Бот | До: {mute_time}")
 
     return mutes
@@ -500,22 +527,34 @@ async def checkMute(chat_id=int, user_id=int):
         if datetime.now() > do_time:
             await sql.execute(f"DELETE FROM mutes_{chat_id} WHERE user_id = {user_id}")
             await database.commit()
+            _mute_cache[(int(user_id), int(chat_id))] = (False, time.time())
             return True
         else: return False
     return False
 
 async def check_quit(chat_id=int):
-    await sql.execute(f"SELECT silence FROM chats WHERE chat_id = {chat_id}")
-    fetch = await sql.fetchone()
-    if fetch == None: return False
-    else:
-        return await get_logic(fetch[0])
+    return bool((await get_chat_settings_cached(chat_id))["silence"])
+
+async def get_chat_settings_cached(chat_id: int) -> dict:
+    cached = _chat_settings_cache.get(int(chat_id))
+    if cached and time.time() - cached[1] < 15:
+        return cached[0]
+    await sql.execute(
+        "SELECT `filter`, antiflood, silence, chat_type FROM chats WHERE chat_id = ?",
+        (chat_id,),
+    )
+    row = await sql.fetchone()
+    result = {
+        "filter": int(row[0]) if row else 0,
+        "antiflood": int(row[1]) if row else 0,
+        "silence": int(row[2]) if row else 0,
+        "chat_type": row[3] if row and row[3] in CHAT_TYPES else "helper",
+    }
+    _chat_settings_cache[int(chat_id)] = (result, time.time())
+    return result
 
 async def get_chat_type(chat_id: int) -> str:
-    await sql.execute("SELECT chat_type FROM chats WHERE chat_id = ?", (chat_id,))
-    row = await sql.fetchone()
-    value = row[0] if row else "helper"
-    return value if value in CHAT_TYPES else "helper"
+    return (await get_chat_settings_cached(chat_id))["chat_type"]
 
 async def set_chat_type(chat_id: int, chat_type: str):
     if chat_type not in CHAT_TYPES:
@@ -524,6 +563,15 @@ async def set_chat_type(chat_id: int, chat_type: str):
     await sql.execute(
         "UPDATE chats SET chat_type = ?, antiflood = ?, silence = ? WHERE chat_id = ?",
         (chat_type, options["antiflood"], options["silence"], chat_id),
+    )
+    await database.commit()
+    _chat_settings_cache.pop(int(chat_id), None)
+
+async def set_chat_title(chat_id: int, title: str):
+    clean_title = str(title or "Беседа").strip()[:255] or "Беседа"
+    await sql.execute(
+        "UPDATE chats SET chat_title = ? WHERE chat_id = ?",
+        (clean_title, chat_id),
     )
     await database.commit()
 
@@ -622,9 +670,12 @@ async def banlist(chat_id=int):
     await sql.execute(f"SELECT * FROM bans_{chat_id}")
     fetch = await sql.fetchall()
     banlist = []
+    names = await get_vk_names(
+        [identifier for row in fetch for identifier in (row[0], row[1]) if int(identifier) > 0]
+    )
     for i in fetch:
-        user_name = await get_user_name(i[0], chat_id)
-        moder_name = await get_user_name(i[1], chat_id)
+        user_name = names.get(i[0], "Удалённый профиль")
+        moder_name = names.get(i[1], "Бот")
         banlist.append(f"@id{i[0]} ({user_name}) | {i[2]} | @id{i[1]} ({moder_name}) | {i[4]}")
 
     return banlist
@@ -635,10 +686,12 @@ async def quiet(chat_id=int):
     if not await get_logic(result):
         await sql.execute(f"UPDATE chats SET silence = 1 WHERE chat_id = {chat_id}")
         await database.commit()
+        _chat_settings_cache.pop(int(chat_id), None)
         return True
     else:
         await sql.execute(f"UPDATE chats SET silence = 0 WHERE chat_id = {chat_id}")
         await database.commit()
+        _chat_settings_cache.pop(int(chat_id), None)
         return False
 
 async def get_pull_chats(chat_id=int):
@@ -778,22 +831,20 @@ async def banwords(slovo=str, delete=bool, chat_id=int):
             await database.commit()
 
 async def get_filter(chat_id=int):
-    await sql.execute(f"SELECT `filter` FROM chats WHERE chat_id = {chat_id}")
-    fetch = await sql.fetchone()
-    return await get_logic(fetch[0])
+    return bool((await get_chat_settings_cached(chat_id))["filter"])
 
 async def set_filter(chat_id=int, value=int):
     await sql.execute("UPDATE chats SET `filter` = ? WHERE chat_id = ?", (value, chat_id))
     await database.commit()
+    _chat_settings_cache.pop(int(chat_id), None)
 
 async def get_antiflood(chat_id=int):
-    await sql.execute(f"SELECT antiflood FROM chats WHERE chat_id = {chat_id}")
-    fetch = await sql.fetchone()
-    return await get_logic(fetch[0])
+    return bool((await get_chat_settings_cached(chat_id))["antiflood"])
 
 async def set_antiflood(chat_id=int, value=int):
     await sql.execute("UPDATE chats SET antiflood = ? WHERE chat_id = ?", (value, chat_id))
     await database.commit()
+    _chat_settings_cache.pop(int(chat_id), None)
 
 async def get_spam(user_id=int, chat_id=int):
     await sql.execute(f"SELECT date_string FROM messages_{chat_id}  WHERE user_id = {user_id} ORDER BY date_string DESC LIMIT 3")
@@ -937,6 +988,56 @@ def format_user_statistics(stats: dict) -> str:
         f"Ник: {stats['nick']}\n"
         f"Всего сообщений: {stats['messages']}\n"
         f"Последнее сообщение: {stats['last_message']}"
+    )
+
+async def format_ban_information(user_id: int, chat_id: int) -> str:
+    full_name = await get_vk_name(user_id)
+    await sql.execute(
+        "SELECT owner_id, in_pull FROM chats WHERE chat_id = ?",
+        (chat_id,),
+    )
+    scope = await sql.fetchone()
+    owner_id, server_id = scope if scope else (0, 0)
+    await sql.execute(
+        "SELECT c.chat_id, c.chat_title, c.chat_type, b.moder, b.reason, b.date_string "
+        "FROM bans b JOIN chats c ON c.chat_id = b.chat_id "
+        "WHERE b.user_id = ? AND c.owner_id = ? AND "
+        "((? > 0 AND c.in_pull = ?) OR c.chat_id = ?) "
+        "ORDER BY b.date DESC",
+        (user_id, owner_id, server_id, server_id, chat_id),
+    )
+    ban_rows = await sql.fetchall()
+
+    await sql.execute(
+        "SELECT COUNT(*) FROM server_bans WHERE owner_id = ? "
+        "AND server_id = ? AND user_id = ?",
+        (owner_id, server_id, user_id),
+    )
+    global_count = int((await sql.fetchone())[0]) if server_id else 0
+    player_count = sum(1 for row in ban_rows if str(row[2]).lower() == "helper")
+    chat_count = len({row[0] for row in ban_rows})
+
+    moderator_names = await get_vk_names(
+        [row[3] for row in ban_rows if isinstance(row[3], int) and row[3] > 0]
+    )
+    lines = []
+    for number, row in enumerate(ban_rows, 1):
+        moderator = moderator_names.get(row[3], "Бот")
+        chat_kind = str(row[2] or "chat").upper()
+        lines.append(
+            f"{number}. {row[1]} | {chat_kind} | {moderator} | "
+            f"{row[4]} | {format_moscow_time(row[5])}"
+        )
+    ban_details = "\n".join(lines) if lines else "Блокировки отсутствуют."
+    global_status = "активна" if global_count else "отсутствует"
+    player_status = "активна" if player_count else "отсутствует"
+    return (
+        f"Информация о блокировках {full_name}\n\n"
+        f"Блокировка во всех беседах — {global_status} ({global_count})\n"
+        f"Блокировка в беседах игроков — {player_status} ({player_count})\n\n"
+        f"Количество бесед, в которых заблокирован пользователь: {chat_count}\n"
+        "Информация о банах пользователя:\n\n"
+        f"{ban_details}"
     )
 
 async def set_pull(chat_id=int, value=int):
